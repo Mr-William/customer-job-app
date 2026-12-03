@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import TurnstileChallenge from "@/components/TurnstileChallenge";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -8,6 +9,9 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const [captcha, setCaptcha] = useState<{ siteKey: string; action: "login" | "register" } | null>(null);
+  const [captchaToken, setCaptchaToken] = useState("");
+  const [captchaGeneration, setCaptchaGeneration] = useState(0);
 
   // Login state
   const [loginEmail, setLoginEmail] = useState("");
@@ -23,20 +27,30 @@ export default function LoginPage() {
   async function handleLogin(e: React.FormEvent) {
     e.preventDefault();
     setError("");
+    if (captcha && !captchaToken) {
+      setError("Please complete the verification first.");
+      return;
+    }
     setLoading(true);
     try {
       const res = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: loginEmail, password: loginPassword }),
+        body: JSON.stringify({ email: loginEmail, password: loginPassword, captchaToken: captchaToken || undefined }),
       });
       const data = await res.json();
       if (!res.ok) {
+        // A token may have been consumed even on failure; render a fresh widget.
+        setCaptcha(data.captcha || (res.status === 429 || res.status === 503 ? null : captcha));
+        setCaptchaToken("");
+        setCaptchaGeneration((n) => n + 1);
         setError(data.error || "Login failed.");
       } else {
         router.push("/dashboard");
       }
     } catch {
+      setCaptchaToken("");
+      setCaptchaGeneration((n) => n + 1);
       setError("Network error. Please try again.");
     } finally {
       setLoading(false);
@@ -55,6 +69,10 @@ export default function LoginPage() {
       setError("Password must be at least 8 characters.");
       return;
     }
+    if (captcha && !captchaToken) {
+      setError("Please complete the verification first.");
+      return;
+    }
     setLoading(true);
     try {
       const res = await fetch("/api/auth/register", {
@@ -65,13 +83,20 @@ export default function LoginPage() {
           lastName: regLastName,
           email: regEmail,
           password: regPassword,
+          captchaToken: captchaToken || undefined,
         }),
       });
       const data = await res.json();
       if (!res.ok) {
+        // A token may have been consumed even on failure; render a fresh widget.
+        setCaptcha(data.captcha || (res.status === 429 || res.status === 503 ? null : captcha));
+        setCaptchaToken("");
+        setCaptchaGeneration((n) => n + 1);
         setError(data.error || "Registration failed.");
       } else {
         setSuccess(data.message);
+        setCaptcha(null);
+        setCaptchaToken("");
         setTab("login");
         setRegFirstName("");
         setRegLastName("");
@@ -80,6 +105,8 @@ export default function LoginPage() {
         setRegConfirm("");
       }
     } catch {
+      setCaptchaToken("");
+      setCaptchaGeneration((n) => n + 1);
       setError("Network error. Please try again.");
     } finally {
       setLoading(false);
@@ -127,7 +154,8 @@ export default function LoginPage() {
           {/* Tabs */}
           <div className="flex rounded-lg mb-6 overflow-hidden" style={{ background: "var(--bg-primary)", border: "1px solid var(--border-color)" }}>
             <button
-              onClick={() => { setTab("login"); setError(""); setSuccess(""); }}
+              disabled={loading}
+              onClick={() => { setTab("login"); setError(""); setSuccess(""); setCaptcha(null); setCaptchaToken(""); }}
               className="flex-1 py-3 text-sm font-semibold transition-all"
               style={{
                 background: tab === "login" ? "var(--accent-orange)" : "transparent",
@@ -139,7 +167,8 @@ export default function LoginPage() {
               Sign In
             </button>
             <button
-              onClick={() => { setTab("register"); setError(""); setSuccess(""); }}
+              disabled={loading}
+              onClick={() => { setTab("register"); setError(""); setSuccess(""); setCaptcha(null); setCaptchaToken(""); }}
               className="flex-1 py-3 text-sm font-semibold transition-all"
               style={{
                 background: tab === "register" ? "var(--accent-orange)" : "transparent",
@@ -181,6 +210,8 @@ export default function LoginPage() {
                   autoComplete="current-password"
                 />
               </div>
+              {captcha && <TurnstileChallenge key={captchaGeneration} siteKey={captcha.siteKey}
+                action={captcha.action} onToken={setCaptchaToken} />}
               <button
                 type="submit"
                 className="dr-btn-primary w-full justify-center mt-2"
@@ -250,6 +281,8 @@ export default function LoginPage() {
                   required
                 />
               </div>
+              {captcha && <TurnstileChallenge key={captchaGeneration} siteKey={captcha.siteKey}
+                action={captcha.action} onToken={setCaptchaToken} />}
               <button
                 type="submit"
                 className="dr-btn-primary w-full justify-center mt-2"

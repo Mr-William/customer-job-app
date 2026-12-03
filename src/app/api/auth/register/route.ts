@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db, ensureLastActiveColumn } from "@/db";
 import { users } from "@/db/schema";
-import { eq } from "drizzle-orm";
+import { enforceAuthThrottle } from "@/lib/authGuard";
 import { hashPassword } from "@/lib/auth";
 import { sendApprovalRequestEmail } from "@/lib/email";
 import { randomUUID } from "crypto";
@@ -9,9 +9,15 @@ import { randomUUID } from "crypto";
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const { firstName, lastName, email, password } = body;
+    const { firstName, lastName, email, password } = body ?? {};
+    const normalizedEmail = typeof email === "string" ? email.trim().toLowerCase().slice(0, 255) : "";
+    const throttle = await enforceAuthThrottle(req, { kind: "register", email: normalizedEmail, body });
+    if (!throttle.allowed) return throttle.response;
 
-    if (!firstName || !lastName || !email || !password) {
+    if (typeof firstName !== "string" || !firstName.trim() || firstName.length > 100 ||
+        typeof lastName !== "string" || !lastName.trim() || lastName.length > 100 ||
+        typeof email !== "string" || !normalizedEmail || email.trim().length > 255 ||
+        typeof password !== "string" || !password) {
       return NextResponse.json(
         { error: "All fields are required." },
         { status: 400 }
@@ -27,20 +33,6 @@ export async function POST(req: NextRequest) {
 
     await ensureLastActiveColumn();
 
-    // Check existing user
-    const existing = await db
-      .select()
-      .from(users)
-      .where(eq(users.email, email.toLowerCase()))
-      .limit(1);
-
-    if (existing.length > 0) {
-      return NextResponse.json(
-        { error: "An account with this email already exists." },
-        { status: 409 }
-      );
-    }
-
     const passwordHash = await hashPassword(password);
     const approvalToken = randomUUID();
 
@@ -49,19 +41,20 @@ export async function POST(req: NextRequest) {
       .values({
         firstName,
         lastName,
-        email: email.toLowerCase(),
+        email: normalizedEmail,
         passwordHash,
         approvalToken,
         approved: false,
         role: "user",
       })
+      .onConflictDoNothing({ target: users.email })
       .returning();
 
-    // Send approval email to admin
-    try {
+    // Do not send a duplicate approval request for an existing account.
+    if (newUser) try {
       await sendApprovalRequestEmail({
         applicantName: `${firstName} ${lastName}`,
-        applicantEmail: email,
+        applicantEmail: normalizedEmail,
         approvalToken,
       });
     } catch (emailErr) {
@@ -70,8 +63,7 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({
       message:
-        "Registration successful! Your account is pending admin approval. You will be notified by email once approved.",
-      userId: newUser.id,
+        "If your request can be processed, an administrator will review it. You will be notified by email if it is approved.",
     });
   } catch (err) {
     console.error("Register error:", err);
