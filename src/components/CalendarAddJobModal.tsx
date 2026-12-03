@@ -37,6 +37,9 @@ export default function CalendarAddJobModal({
     scheduledTime !== "" &&
     scheduledEndTime !== "" &&
     hoursBetween(scheduledTime, scheduledEndTime) === null;
+  // Total time is calculated automatically once both start and end times are
+  // set, and it is saved with the job as Total Hours Worked.
+  const totalTimeHours = hoursBetween(scheduledTime, scheduledEndTime);
   const [customerName, setCustomerName] = useState("");
   const [nameOpen, setNameOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
@@ -228,6 +231,12 @@ export default function CalendarAddJobModal({
             {invalidTimeRange && (
               <p className="text-xs mt-1" style={{ color: "var(--danger, #ef4444)" }}>
                 End time must be after the start time.
+              </p>
+            )}
+            {totalTimeHours !== null && (
+              <p className="text-xs mt-1" style={{ color: "var(--text-muted)" }}>
+                Total time: {totalTimeHours} {totalTimeHours === 1 ? "hour" : "hours"} — calculated
+                from the start and end times and saved with the job.
               </p>
             )}
           </div>

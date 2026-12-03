@@ -3,6 +3,7 @@ import { db, ensureCalendarColumns } from "@/db";
 import { customers, jobs } from "@/db/schema";
 import { eq, and, gte, lte, isNull, desc, count } from "drizzle-orm";
 import { getSession } from "@/lib/auth";
+import { hoursBetween } from "@/lib/time";
 import { getDisplayName } from "@/lib/customerName";
 
 const MONTH_RE = /^\d{4}-(0[1-9]|1[0-2])$/;
@@ -143,6 +144,8 @@ export async function GET(req: NextRequest) {
 // POST /api/calendar — schedule a new job from the calendar page.
 // Body: { scheduledDate, scheduledTime?, scheduledEndTime?, customerName, phone?, jobAddress?, workDetails, employeeName? }
 // Finds an existing customer by name (case-insensitive) or creates one.
+// Total Hours Worked is derived automatically from the start/end times when
+// both are set (e.g. 9:00–11:30 is saved as 2.5 hours).
 export async function POST(req: NextRequest) {
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -221,7 +224,9 @@ export async function POST(req: NextRequest) {
       .values({
         customerId: customer.id,
         employeeName: (employeeName || "").trim() || "Unassigned",
-        totalHoursWorked: 0,
+        // Both times validated above, so hoursBetween can only fail when one
+        // of them is missing (or end <= start, already rejected as invalid).
+        totalHoursWorked: hoursBetween(scheduledTime || "", scheduledEndTime || "") ?? 0,
         workCompleted: work,
         jobCompleted: false,
         jobPartiallyCompleted: false,
