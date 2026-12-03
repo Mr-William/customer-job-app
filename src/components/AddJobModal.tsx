@@ -31,8 +31,6 @@ export default function AddJobModal({
   const [scheduledDate, setScheduledDate] = useState("");
   const [scheduledStartTime, setScheduledStartTime] = useState("");
   const [scheduledEndTime, setScheduledEndTime] = useState("");
-  // Once the user types their own hours we stop overwriting them from the times.
-  const [hoursEdited, setHoursEdited] = useState(false);
 
   const computedHours = hoursBetween(scheduledStartTime, scheduledEndTime);
   const invalidTimeRange =
@@ -40,13 +38,11 @@ export default function AddJobModal({
     scheduledStartTime !== "" &&
     scheduledEndTime !== "";
 
-  // Keep Total Hours in sync with the start/end boxes unless edited by hand.
-  // A user can save without an end time and fill it in later, so we only
-  // overwrite Total Hours when we have a valid start+end range to compute from.
-  // When either time is missing, leave Total Hours alone (the user can type it
-  // manually now or fill the end time in later).
+  // Total Hours always follows the start/end times: as soon as both are set to
+  // a valid range (e.g. after typing the end time), it is recalculated and
+  // repopulated. When either time is missing it is left alone so the user can
+  // type it by hand; a later change to either time recalculates it again.
   function syncHours(start: string, end: string) {
-    if (hoursEdited) return;
     const hours = hoursBetween(start, end);
     if (hours !== null) setTotalHours(String(hours));
   }
@@ -214,15 +210,12 @@ export default function AddJobModal({
               min="0"
               placeholder="e.g. 3.5"
               value={totalHours}
-              onChange={(e) => {
-                setTotalHours(e.target.value);
-                setHoursEdited(true);
-              }}
+              onChange={(e) => setTotalHours(e.target.value)}
               required
             />
             {computedHours !== null ? (
               <p className="text-xs mt-1" style={{ color: "var(--text-muted)" }}>
-                Calculated from the start and end times — you can overwrite it.
+                Calculated automatically from the start and end times — changing a time updates it.
               </p>
             ) : scheduledStartTime !== "" && scheduledEndTime === "" ? (
               <p className="text-xs mt-1" style={{ color: "var(--text-muted)" }}>
