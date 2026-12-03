@@ -1,6 +1,7 @@
 "use client";
 import { useState, useRef, useCallback, useEffect } from "react";
-import * as XLSX from "xlsx";
+import ExcelJS from "exceljs";
+import Papa from "papaparse";
 import PhoneLink from "@/components/PhoneLink";
 
 interface ImportCustomersModalProps {
@@ -206,64 +207,97 @@ export default function ImportCustomersModal({ onClose, onSuccess }: ImportCusto
   const processFile = useCallback(async (file: File) => {
     setError("");
     const ext = file.name.split(".").pop()?.toLowerCase();
-    if (!["xlsx", "xls", "csv"].includes(ext || "")) {
-      setError("Please upload a .xlsx, .xls, or .csv file.");
+    if (!["xlsx", "csv"].includes(ext || "")) {
+      setError("Please upload a .xlsx or .csv file.");
       return;
     }
     setFileName(file.name);
 
-    const reader = new FileReader();
-    reader.onload = async (e) => {
-      try {
-        const data = e.target?.result;
-        const workbook = XLSX.read(data, { type: "binary" });
-        const sheet = workbook.Sheets[workbook.SheetNames[0]];
-        const json = XLSX.utils.sheet_to_json<Record<string, string>>(sheet, {
-          defval: "",
-          raw: false,
-        });
+    try {
+      let rows: Record<string, string>[];
 
-        if (json.length === 0) {
+      if (ext === "csv") {
+        const text = await file.text();
+        const parsed = Papa.parse<Record<string, string>>(text, {
+          header: true,
+          skipEmptyLines: true,
+          transformHeader: (h) => h.trim(),
+        });
+        rows = (parsed.data as Record<string, string>[]).map((r) => {
+          const out: Record<string, string> = {};
+          for (const key of Object.keys(r)) {
+            out[key] = r[key] == null ? "" : String(r[key]);
+          }
+          return out;
+        });
+      } else {
+        const buffer = await file.arrayBuffer();
+        const workbook = new ExcelJS.Workbook();
+        await workbook.xlsx.load(buffer);
+        const worksheet = workbook.worksheets[0];
+        if (!worksheet) {
           setError("The spreadsheet appears to be empty.");
           return;
         }
-
-        const parsedRows: ParsedRow[] = json.map((row, idx) => ({
-          name: parseName(row),
-          phone: extractField(row, "phone", "phonenumber", "phone_number", "mobile", "cell", "telephone", "Phone", "Phone Number"),
-          email: extractField(row, "email", "emailaddress", "email_address", "Email", "Email Address"),
-          jobAddress: buildAddressPreview(row) || extractField(row, "job address", "jobaddress", "job_address", "address", "location", "job site", "jobsite"),
-          _raw: row,
-          rowNumber: idx + 2,
-        }));
-
-        setRawRows(json);
-        setHeaders(Object.keys(json[0]));
-        setParsed(parsedRows);
-
-        // Ensure existing loaded
-        let existing = existingCustomers;
-        if (existing.length === 0) {
-          existing = await fetchExisting();
+        const colCount = worksheet.columnCount;
+        const headers: string[] = [];
+        for (let c = 1; c <= colCount; c++) {
+          const value = worksheet.getRow(1).getCell(c).text;
+          headers[c] = (value == null ? "" : String(value)).trim() || `Column${c}`;
         }
-
-        const analysisResult = analyzeRows(parsedRows, existing);
-        setAnalysis(analysisResult);
-
-        // Default decisions: merge for all conflicts
-        const defaultDecisions: Record<string, "merge" | "overwrite" | "skip"> = {};
-        analysisResult.conflictingRows.forEach((c) => {
-          defaultDecisions[c.imported.rowNumber] = "merge";
-        });
-        setDecisions(defaultDecisions);
-
-        setStep("preview");
-      } catch (err) {
-        console.error(err);
-        setError("Failed to parse the file. Please check the format and try again.");
+        rows = [];
+        for (let r = 2; r <= worksheet.rowCount; r++) {
+          const row: Record<string, string> = {};
+          let hasValue = false;
+          for (let c = 1; c <= colCount; c++) {
+            const value = worksheet.getRow(r).getCell(c).text;
+            const cellText = value == null ? "" : String(value);
+            row[headers[c]] = cellText;
+            if (cellText.trim()) hasValue = true;
+          }
+          if (hasValue) rows.push(row);
+        }
       }
-    };
-    reader.readAsBinaryString(file);
+
+      if (rows.length === 0) {
+        setError("The spreadsheet appears to be empty.");
+        return;
+      }
+
+      const parsedRows: ParsedRow[] = rows.map((row, idx) => ({
+        name: parseName(row),
+        phone: extractField(row, "phone", "phonenumber", "phone_number", "mobile", "cell", "telephone", "Phone", "Phone Number"),
+        email: extractField(row, "email", "emailaddress", "email_address", "Email", "Email Address"),
+        jobAddress: buildAddressPreview(row) || extractField(row, "job address", "jobaddress", "job_address", "address", "location", "job site", "jobsite"),
+        _raw: row,
+        rowNumber: idx + 2,
+      }));
+
+      setRawRows(rows);
+      setHeaders(Object.keys(rows[0]));
+      setParsed(parsedRows);
+
+      // Ensure existing loaded
+      let existing = existingCustomers;
+      if (existing.length === 0) {
+        existing = await fetchExisting();
+      }
+
+      const analysisResult = analyzeRows(parsedRows, existing);
+      setAnalysis(analysisResult);
+
+      // Default decisions: merge for all conflicts
+      const defaultDecisions: Record<string, "merge" | "overwrite" | "skip"> = {};
+      analysisResult.conflictingRows.forEach((c) => {
+        defaultDecisions[c.imported.rowNumber] = "merge";
+      });
+      setDecisions(defaultDecisions);
+
+      setStep("preview");
+    } catch (err) {
+      console.error(err);
+      setError("Failed to parse the file. Please check the format and try again.");
+    }
   }, [existingCustomers, fetchExisting]);
 
   function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
@@ -379,8 +413,8 @@ export default function ImportCustomersModal({ onClose, onSuccess }: ImportCusto
               <div className="text-5xl mb-4">📊</div>
               <p className="font-semibold mb-1" style={{ color: "var(--text-primary)" }}>Drag & drop your spreadsheet here</p>
               <p className="text-sm mb-4" style={{ color: "var(--text-muted)" }}>or click to browse</p>
-              <span className="text-xs px-3 py-1 rounded-full" style={{ background: "rgba(249,115,22,0.1)", color: "var(--accent-orange)", border: "1px solid rgba(249,115,22,0.3)" }}>.xlsx · .xls · .csv</span>
-              <input ref={fileInputRef} type="file" accept=".xlsx,.xls,.csv" onChange={handleFileChange} style={{ display: "none" }} />
+              <span className="text-xs px-3 py-1 rounded-full" style={{ background: "rgba(249,115,22,0.1)", color: "var(--accent-orange)", border: "1px solid rgba(249,115,22,0.3)" }}>.xlsx · .csv</span>
+              <input ref={fileInputRef} type="file" accept=".xlsx,.csv" onChange={handleFileChange} style={{ display: "none" }} />
             </div>
 
             <div className="mt-5 rounded-lg p-4" style={{ background: "var(--bg-tertiary)", border: "1px solid var(--border-color)" }}>

@@ -150,3 +150,30 @@ export async function sendAccountDeniedEmail(params: {
     text: `Hi ${name}, unfortunately your account request has been denied. Please contact your administrator if you believe this is an error.`,
   });
 }
+
+export async function sendAdminAlertEmail(params: {
+  subject: string;
+  lines: string[];
+}) {
+  const { subject, lines } = params;
+  const transporter = createTransporter();
+
+  const text = lines.join("\n");
+
+  const info = await transporter.sendMail({
+    from: `"Digital Revolution Job Tracker" <${user || adminEmail}>`,
+    to: adminEmail,
+    subject: `[Job Tracker Security] ${subject}`,
+    text,
+  });
+
+  // The stream transport does not deliver email when any SMTP setting is missing.
+  if (!process.env.SMTP_HOST || !process.env.SMTP_USER || !process.env.SMTP_PASS) {
+    console.log("[EMAIL - No SMTP configured, logging to console]");
+    console.log(`To: ${adminEmail}`);
+    console.log(`Subject: [Job Tracker Security] ${subject}`);
+    console.log(text);
+  }
+
+  return info;
+}

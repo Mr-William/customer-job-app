@@ -56,11 +56,13 @@ function dayKey(value: string | Date | null): string | null {
   let key: string;
   if (value instanceof Date) {
     if (!Number.isFinite(value.getTime())) return null;
-    // PostgreSQL DATE values are represented as midnight UTC by the pg driver.
+    // node-pg returns PostgreSQL DATE columns as a Date at LOCAL midnight, so we
+    // read the local Y/M/D to recover the stored calendar day. This must stay in
+    // sync with toDayKey() in the calendar API route, which also uses local parts.
     key = [
-      String(value.getUTCFullYear()).padStart(4, "0"),
-      String(value.getUTCMonth() + 1).padStart(2, "0"),
-      String(value.getUTCDate()).padStart(2, "0"),
+      String(value.getFullYear()).padStart(4, "0"),
+      String(value.getMonth() + 1).padStart(2, "0"),
+      String(value.getDate()).padStart(2, "0"),
     ].join("-");
   } else {
     key = value.slice(0, 10);

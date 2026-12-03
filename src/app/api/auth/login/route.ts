@@ -3,14 +3,18 @@ import { db, ensureLastActiveColumn } from "@/db";
 import { users } from "@/db/schema";
 import { recordUserActivity } from "@/db/userActivity";
 import { eq } from "drizzle-orm";
+import { enforceAuthThrottle } from "@/lib/authGuard";
 import { verifyPassword, signToken, setSessionCookie } from "@/lib/auth";
 
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const { email, password } = body;
+    const { email, password } = body ?? {};
+    const normalizedEmail = typeof email === "string" ? email.trim().toLowerCase().slice(0, 255) : "";
+    const throttle = await enforceAuthThrottle(req, { kind: "login", email: normalizedEmail, body });
+    if (!throttle.allowed) return throttle.response;
 
-    if (!email || !password) {
+    if (typeof email !== "string" || !normalizedEmail || email.trim().length > 255 || typeof password !== "string" || !password) {
       return NextResponse.json(
         { error: "Email and password are required." },
         { status: 400 }
@@ -22,7 +26,7 @@ export async function POST(req: NextRequest) {
     const [user] = await db
       .select()
       .from(users)
-      .where(eq(users.email, email.toLowerCase()))
+      .where(eq(users.email, normalizedEmail))
       .limit(1);
 
     if (!user) {

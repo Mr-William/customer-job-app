@@ -99,3 +99,13 @@ test("omits invalid dates and emits a valid empty calendar", () => {
   assert.match(calendar, /END:VCALENDAR/);
   assert.doesNotMatch(calendar, /BEGIN:VEVENT/);
 });
+
+test("treats a PostgreSQL DATE Date at local midnight like its YYYY-MM-DD string (consistent with the calendar API)", () => {
+  // new Date(2026, 9, 14) is local midnight Oct 14 in whatever TZ the process runs in.
+  // It must resolve to the same calendar day as the equivalent "2026-10-14" string,
+  // so the iCal feed matches the calendar UI even on servers ahead of UTC.
+  const fromDate = buildCalendarIcs([job({ id: 40, scheduledDate: new Date(2026, 9, 14) })]);
+  const fromString = buildCalendarIcs([job({ id: 40, scheduledDate: "2026-10-14" })]);
+  assert.match(fromDate, /DTSTART;VALUE=DATE:20261014\r\nDTEND;VALUE=DATE:20261015/);
+  assert.equal(fromDate, fromString);
+});

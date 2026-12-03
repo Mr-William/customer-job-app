@@ -151,6 +151,49 @@ node -e "console.log(require('crypto').randomBytes(64).toString('hex'))"
 
 > ⚠️ Replace `YOUR_STRONG_PASSWORD`, the JWT secret, domain URL, and admin credentials with your own values.
 
+### Auth throttling, Turnstile, and security alerts
+
+Login is limited to 10 requests per email and 40 per IP per 15 minutes;
+registration is limited to 5 per email and 15 per IP per hour. After either
+limit, visitors must complete Cloudflare Turnstile before trying again. Even
+with a valid token, only five additional attempts per email and IP are allowed
+in a separate window of the same length. Verification requests are also limited
+per IP. If Turnstile is unconfigured or unavailable, requests over the limit
+are rejected until the limit resets or the service recovers; verification never
+falls back to the old arithmetic challenge.
+
+To set it up:
+
+1. In the [Cloudflare Turnstile dashboard](https://dash.cloudflare.com/?to=/:account/turnstile), create a **Managed** widget and add the exact production hostname(s).
+2. Set `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY` in the app's server environment and restart the app. The site key is public; keep the secret key private and do not commit it.
+3. Allow browsers to load `https://challenges.cloudflare.com` and the server to make HTTPS requests to it. Add this origin to any Content Security Policy for scripts and frames. The visitor's browser and the server contact Cloudflare during verification.
+4. Test the flow after deliberately reaching the limit. Check the app logs and the Turnstile dashboard if verification fails. Cloudflare's public dummy keys must **never** be used in production (the app rejects them there). Cloudflare's dummy validation responses omit `action`, so this app's action check requires real keys for an end-to-end test.
+
+Three rejected verification tokens from the same IP on an endpoint within an
+hour trigger one alert to `ADMIN_EMAIL` with the attempted email, IP, time,
+endpoint, and user agent. Cloudflare widget failures that do not produce a token
+cannot be counted by the server. Provider outages or missing configuration do
+not count as failed attempts. Configure `SMTP_HOST`, `SMTP_USER`, `SMTP_PASS`,
+and `ADMIN_EMAIL`: without SMTP, alerts are logged **instead of delivered**.
+
+IP addresses are untrusted by default, so all clients share one IP bucket. To
+use separate IP buckets with the Nginx setup below, set `AUTH_TRUST_REAL_IP=true`
+only after confirming that Nginx overwrites `X-Real-IP` with `$remote_addr` and
+that clients cannot reach the Next.js server directly (firewall/private network).
+Never enable this when clients can supply that header themselves. If a CDN or
+other proxy sits in front of Nginx, configure Nginx's real-IP module with trusted
+proxy addresses first; otherwise the proxy's IP will be shared by all users.
+Restart the app after changing the environment.
+
+Limits, alerts, and local token replay protection are **per process**, reset on
+restart, and are not shared between replicas or serverless instances. Cloudflare
+notes that its own replay detection is eventually consistent. For a public or
+multi-instance deployment, use shared rate-limit and replay-protection storage
+and/or a WAF, with appropriate trusted-proxy configuration. Registration status
+and body are uniform for new and existing addresses, but processing time can
+differ (for example, only new requests send email), so this is not a guarantee
+against timing-based enumeration.
+
 ### SMTP Email Setup (Approval Workflow)
 
 When a new user registers, the app sends an email to the admin with Approve/Deny links. Configure SMTP so these emails are actually delivered.
