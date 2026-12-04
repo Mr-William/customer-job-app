@@ -209,6 +209,8 @@ export default function CalendarAddJobModal({
                 <input
                   className="dr-input"
                   type="time"
+                  min="00:00"
+                  step={900}
                   value={scheduledTime}
                   onChange={(e) => setScheduledTime(e.target.value)}
                 />
@@ -223,6 +225,8 @@ export default function CalendarAddJobModal({
                 <input
                   className="dr-input"
                   type="time"
+                  min="00:00"
+                  step={900}
                   value={scheduledEndTime}
                   onChange={(e) => setScheduledEndTime(e.target.value)}
                 />

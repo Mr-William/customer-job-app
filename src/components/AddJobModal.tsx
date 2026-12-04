@@ -173,6 +173,8 @@ export default function AddJobModal({
                   id="add-job-start-time"
                   className="dr-input"
                   type="time"
+                  min="00:00"
+                  step={900}
                   value={scheduledStartTime}
                   onChange={(e) => handleStartChange(e.target.value)}
                 />
@@ -188,6 +190,8 @@ export default function AddJobModal({
                   id="add-job-end-time"
                   className="dr-input"
                   type="time"
+                  min="00:00"
+                  step={900}
                   value={scheduledEndTime}
                   onChange={(e) => handleEndChange(e.target.value)}
                 />
