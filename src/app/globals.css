@@ -69,6 +69,26 @@ body {
   color: var(--text-muted);
 }
 
+/* Quarter-hour time picker (hour : minute AM/PM) */
+.dr-time-select {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.dr-time-select .dr-input {
+  flex: 1 1 0;
+  min-width: 0;
+  padding-left: 8px;
+  padding-right: 4px;
+  cursor: pointer;
+}
+
+.dr-time-select__colon {
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
 /* Address autocomplete */
 .address-autocomplete {
   position: relative;

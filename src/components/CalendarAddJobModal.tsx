@@ -4,6 +4,7 @@ import PhoneLink from "@/components/PhoneLink";
 import AddressAutocomplete from "@/components/AddressAutocomplete";
 import { matchesCustomerName } from "@/lib/customerName";
 import { hoursBetween } from "@/lib/time";
+import TimeSelect from "@/components/TimeSelect";
 
 export interface CustomerOption {
   name: string;
@@ -198,7 +199,7 @@ export default function CalendarAddJobModal({
               onChange={(e) => setScheduledDate(e.target.value)}
               required
             />
-            <div className="grid grid-cols-2 gap-4 mt-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-3">
               <div>
                 <label className="dr-label">
                   Start Time{" "}
@@ -206,13 +207,10 @@ export default function CalendarAddJobModal({
                     (optional)
                   </span>
                 </label>
-                <input
-                  className="dr-input"
-                  type="time"
-                  min="00:00"
-                  step={900}
+                <TimeSelect
+                  label="Start time"
                   value={scheduledTime}
-                  onChange={(e) => setScheduledTime(e.target.value)}
+                  onChange={setScheduledTime}
                 />
               </div>
               <div>
@@ -222,13 +220,10 @@ export default function CalendarAddJobModal({
                     (optional)
                   </span>
                 </label>
-                <input
-                  className="dr-input"
-                  type="time"
-                  min="00:00"
-                  step={900}
+                <TimeSelect
+                  label="End time"
                   value={scheduledEndTime}
-                  onChange={(e) => setScheduledEndTime(e.target.value)}
+                  onChange={setScheduledEndTime}
                 />
               </div>
             </div>
