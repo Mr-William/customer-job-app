@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { hoursBetween } from "@/lib/time";
+import TimeSelect from "@/components/TimeSelect";
 import { uploadJobPhoto, type JobPhoto } from "@/lib/jobPhotos";
 import JobPhotoButtons from "@/components/JobPhotoButtons";
 import JobPhotoGallery from "@/components/JobPhotoGallery";
@@ -291,7 +292,7 @@ export default function EditJobModal({
               value={scheduledDate}
               onChange={(e) => setScheduledDate(e.target.value)}
             />
-            <div className="grid grid-cols-2 gap-4 mt-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-3">
               <div>
                 <label className="dr-label" htmlFor="edit-job-start-time">
                   Start Time{" "}
@@ -299,14 +300,11 @@ export default function EditJobModal({
                     (optional)
                   </span>
                 </label>
-                <input
+                <TimeSelect
                   id="edit-job-start-time"
-                  className="dr-input"
-                  type="time"
-                  min="00:00"
-                  step={900}
+                  label="Start time"
                   value={scheduledStartTime}
-                  onChange={(e) => handleStartChange(e.target.value)}
+                  onChange={handleStartChange}
                 />
               </div>
               <div>
@@ -316,14 +314,11 @@ export default function EditJobModal({
                     (optional)
                   </span>
                 </label>
-                <input
+                <TimeSelect
                   id="edit-job-end-time"
-                  className="dr-input"
-                  type="time"
-                  min="00:00"
-                  step={900}
+                  label="End time"
                   value={scheduledEndTime}
-                  onChange={(e) => handleEndChange(e.target.value)}
+                  onChange={handleEndChange}
                 />
               </div>
             </div>
