@@ -3,10 +3,11 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import {
   QUARTER_HOUR_MINUTES,
-  defaultPeriodForHour,
   joinClock,
   minuteOptions,
+  nearestQuarterHour,
   splitClock,
+  suggestEndTime,
 } from "../src/lib/time.ts";
 
 // Native <input type="time"> ignores `step` in most browser/mobile pickers, so
@@ -50,10 +51,35 @@ test("joins picker parts back into 24-hour HH:MM", () => {
   }
 });
 
-test("assumes working-hours AM/PM when only an hour is picked", () => {
-  assert.equal(defaultPeriodForHour("7"), "AM");
-  assert.equal(defaultPeriodForHour("11"), "AM");
-  assert.equal(defaultPeriodForHour("12"), "PM");
-  assert.equal(defaultPeriodForHour("3"), "PM");
-  assert.equal(defaultPeriodForHour("6"), "PM");
+test("TimeSelect is a scroll wheel, not dropdowns", () => {
+  const source = readFileSync(new URL("../src/components/TimeSelect.tsx", import.meta.url), "utf8");
+  assert.doesNotMatch(source, /<select\b/, "no <select> dropdowns");
+  assert.equal([...source.matchAll(/<Wheel\b/g)].length, 3, "hour, minute and AM/PM wheels");
+  assert.match(source, /options=\{minutes\}/, "minute wheel uses the quarter-hour minute options");
+  const css = readFileSync(new URL("../src/app/globals.css", import.meta.url), "utf8");
+  assert.match(css, /\.dr-wheel \{[^}]*scroll-snap-type: y mandatory/, "wheels snap to a row");
+});
+
+test("End Time wheel starts one hour after the start time, on a quarter hour", () => {
+  assert.equal(suggestEndTime(""), "");
+  assert.equal(suggestEndTime(null), "");
+  assert.equal(suggestEndTime("bogus"), "");
+  assert.equal(suggestEndTime("09:00"), "10:00");
+  assert.equal(suggestEndTime("09:45:00"), "10:45");
+  assert.equal(suggestEndTime("11:30"), "12:30");
+  assert.equal(suggestEndTime("09:07"), "10:00");
+  assert.equal(suggestEndTime("09:08"), "10:15");
+  assert.equal(suggestEndTime("23:15"), "23:45");
+});
+
+test("empty Start Time opens at the current time, rounded to the nearest quarter hour", () => {
+  const at = (h, m) => nearestQuarterHour(new Date(2026, 11, 5, h, m));
+  assert.equal(at(14, 38), "14:45");
+  assert.equal(at(14, 37), "14:30");
+  assert.equal(at(9, 0), "09:00");
+  assert.equal(at(9, 7), "09:00");
+  assert.equal(at(9, 8), "09:15");
+  assert.equal(at(11, 53), "12:00");
+  assert.equal(at(0, 5), "00:00");
+  assert.equal(at(23, 58), "23:45");
 });

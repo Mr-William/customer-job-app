@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { hoursBetween } from "@/lib/time";
+import { hoursBetween, suggestEndTime } from "@/lib/time";
 import TimeSelect from "@/components/TimeSelect";
 import { uploadJobPhoto, type JobPhoto } from "@/lib/jobPhotos";
 import JobPhotoButtons from "@/components/JobPhotoButtons";
@@ -317,6 +317,7 @@ export default function EditJobModal({
                 <TimeSelect
                   id="edit-job-end-time"
                   label="End time"
+                  initialTime={suggestEndTime(scheduledStartTime)}
                   value={scheduledEndTime}
                   onChange={handleEndChange}
                 />

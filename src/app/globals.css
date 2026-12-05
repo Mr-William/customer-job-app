@@ -69,24 +69,139 @@ body {
   color: var(--text-muted);
 }
 
-/* Quarter-hour time picker (hour : minute AM/PM) */
-.dr-time-select {
-  display: flex;
-  align-items: center;
-  gap: 4px;
+/* Quarter-hour scroll-wheel time picker (components/TimeSelect.tsx) */
+.dr-time-picker {
+  position: relative;
 }
 
-.dr-time-select .dr-input {
-  flex: 1 1 0;
-  min-width: 0;
-  padding-left: 8px;
-  padding-right: 4px;
+.dr-time-picker__field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  text-align: left;
   cursor: pointer;
 }
 
-.dr-time-select__colon {
+.dr-time-picker__field svg {
+  flex-shrink: 0;
   color: var(--text-muted);
+}
+
+.dr-time-picker__placeholder {
+  color: var(--text-muted);
+}
+
+.dr-time-picker__panel {
+  margin-top: 6px;
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  padding: 8px;
+}
+
+/* 5 rows of 40px; the middle row (inside the band) is the selection. */
+.dr-time-picker__wheels {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: 200px;
+}
+
+.dr-time-picker__band {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 80px;
+  height: 40px;
+  border-radius: 8px;
+  background: rgba(249, 115, 22, 0.12);
+  border: 1px solid rgba(249, 115, 22, 0.35);
+  pointer-events: none;
+}
+
+.dr-time-picker__colon {
+  position: relative;
+  color: var(--text-primary);
+  font-size: 20px;
   font-weight: 600;
+  padding: 0 2px;
+}
+
+.dr-wheel {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  height: 200px;
+  padding: 80px 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-snap-type: y mandatory;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  outline: none;
+  border-radius: 8px;
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 35%, #000 65%, transparent);
+  mask-image: linear-gradient(to bottom, transparent, #000 35%, #000 65%, transparent);
+}
+
+.dr-wheel::-webkit-scrollbar {
+  display: none;
+}
+
+.dr-wheel:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--accent-orange);
+}
+
+.dr-wheel__item {
+  height: 40px;
+  line-height: 40px;
+  text-align: center;
+  scroll-snap-align: center;
+  font-size: 18px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+  cursor: pointer;
+  user-select: none;
+}
+
+.dr-wheel__item--selected {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.dr-time-picker__actions {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 8px;
+}
+
+.dr-time-picker__clear,
+.dr-time-picker__done {
+  border: none;
+  border-radius: 6px;
+  padding: 6px 14px;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.dr-time-picker__clear {
+  background: transparent;
+  color: var(--text-secondary);
+}
+
+.dr-time-picker__clear:hover {
+  color: var(--text-primary);
+}
+
+.dr-time-picker__done {
+  background: var(--accent-orange);
+  color: #fff;
+}
+
+.dr-time-picker__done:hover {
+  background: var(--accent-orange-hover);
 }
 
 /* Address autocomplete */
