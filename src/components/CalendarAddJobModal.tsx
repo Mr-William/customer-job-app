@@ -3,7 +3,7 @@ import { useEffect, useId, useMemo, useState, type KeyboardEvent } from "react";
 import PhoneLink from "@/components/PhoneLink";
 import AddressAutocomplete from "@/components/AddressAutocomplete";
 import { matchesCustomerName } from "@/lib/customerName";
-import { hoursBetween } from "@/lib/time";
+import { hoursBetween, suggestEndTime } from "@/lib/time";
 import TimeSelect from "@/components/TimeSelect";
 
 export interface CustomerOption {
@@ -222,6 +222,7 @@ export default function CalendarAddJobModal({
                 </label>
                 <TimeSelect
                   label="End time"
+                  initialTime={suggestEndTime(scheduledTime)}
                   value={scheduledEndTime}
                   onChange={setScheduledEndTime}
                 />

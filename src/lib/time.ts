@@ -75,13 +75,6 @@ export function joinClock({ hour, minute, period }: ClockParts): string {
   return `${String(h24).padStart(2, "0")}:${minute.padStart(2, "0")}`;
 }
 
-// AM/PM to assume when someone picks an hour before choosing AM/PM:
-// 7–11 → morning; 12 and 1–6 → afternoon (typical working hours).
-export function defaultPeriodForHour(hour: string): Meridiem {
-  const h = Number(hour);
-  return h >= 7 && h <= 11 ? "AM" : "PM";
-}
-
 // Minute options for the picker. Always the four quarter hours; an existing
 // off-quarter minute (e.g. a legacy "09:07") is kept so it isn't silently lost.
 export function minuteOptions(current?: string | null): string[] {
@@ -91,4 +84,28 @@ export function minuteOptions(current?: string | null): string[] {
     options.sort();
   }
   return options;
+}
+
+// Where the End Time wheel starts when no end time is set: one hour after the
+// start time, rounded to the nearest quarter hour and capped at 11:45 PM.
+// Returns "" when there is no valid start time.
+export function suggestEndTime(start: string | null | undefined): string {
+  const parts = splitClock(start);
+  if (!parts || !start) return "";
+  const [h, m] = start.split(":").map(Number);
+  const quarter = Math.round((h * 60 + m + 60) / 15) * 15;
+  const total = Math.min(quarter, 23 * 60 + 45);
+  const hh = String(Math.floor(total / 60)).padStart(2, "0");
+  const mm = String(total % 60).padStart(2, "0");
+  return `${hh}:${mm}`;
+}
+
+// Current clock time rounded to the nearest quarter hour, as 24-hour "HH:MM"
+// (e.g. 2:38 PM → "14:45"). Capped at 11:45 PM so it never rolls into tomorrow.
+export function nearestQuarterHour(now: Date): string {
+  const quarter = Math.round((now.getHours() * 60 + now.getMinutes()) / 15) * 15;
+  const total = Math.min(quarter, 23 * 60 + 45);
+  const hh = String(Math.floor(total / 60)).padStart(2, "0");
+  const mm = String(total % 60).padStart(2, "0");
+  return `${hh}:${mm}`;
 }

@@ -1,6 +1,6 @@
 "use client";
 import { useState } from "react";
-import { hoursBetween } from "@/lib/time";
+import { hoursBetween, suggestEndTime } from "@/lib/time";
 import TimeSelect from "@/components/TimeSelect";
 
 interface AddJobModalProps {
@@ -187,6 +187,7 @@ export default function AddJobModal({
                 <TimeSelect
                   id="add-job-end-time"
                   label="End time"
+                  initialTime={suggestEndTime(scheduledStartTime)}
                   value={scheduledEndTime}
                   onChange={handleEndChange}
                 />
