@@ -301,6 +301,26 @@ body {
   outline-offset: 2px;
 }
 
+/* Tap-to-navigate address links use geo: so the device can offer installed map apps. */
+.dr-address-link {
+  color: inherit;
+  text-decoration: underline;
+  text-decoration-style: dotted;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.dr-address-link:hover {
+  color: var(--accent-orange-light);
+  text-decoration-style: solid;
+}
+
+.dr-address-link:focus-visible {
+  outline: 2px solid var(--accent-orange);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
 /* Buttons */
 .dr-btn-primary {
   background: var(--accent-orange);
