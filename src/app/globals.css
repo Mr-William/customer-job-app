@@ -301,9 +301,21 @@ body {
   outline-offset: 2px;
 }
 
-/* Tap-to-navigate address links use geo: so the device can offer installed map apps. */
+/* Address tap target and explicit navigation-app choices. */
+.dr-address-picker {
+  display: inline-block;
+  max-width: 100%;
+  vertical-align: bottom;
+}
+
 .dr-address-link {
+  appearance: none;
+  border: 0;
+  padding: 0;
+  background: transparent;
   color: inherit;
+  font: inherit;
+  text-align: left;
   text-decoration: underline;
   text-decoration-style: dotted;
   text-underline-offset: 3px;
@@ -319,6 +331,47 @@ body {
   outline: 2px solid var(--accent-orange);
   outline-offset: 2px;
   border-radius: 2px;
+}
+
+.dr-navigation-menu {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 150px;
+  margin-top: 6px;
+  padding: 8px;
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.2);
+  white-space: nowrap;
+  text-align: left;
+}
+
+.dr-navigation-menu__title {
+  padding: 3px 8px 5px;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.dr-navigation-menu__option {
+  display: block;
+  border-radius: 5px;
+  padding: 7px 8px;
+  color: var(--text-primary);
+  font-size: 13px;
+  text-decoration: none;
+}
+
+.dr-navigation-menu__option:hover,
+.dr-navigation-menu__option:focus-visible {
+  outline: none;
+  background: var(--bg-tertiary);
+  color: var(--accent-orange-light);
 }
 
 /* Buttons */
