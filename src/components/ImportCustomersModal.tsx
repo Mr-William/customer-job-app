@@ -3,6 +3,7 @@ import { useState, useRef, useCallback, useEffect } from "react";
 import ExcelJS from "exceljs";
 import Papa from "papaparse";
 import PhoneLink from "@/components/PhoneLink";
+import AddressLink from "@/components/AddressLink";
 
 interface ImportCustomersModalProps {
   onClose: () => void;
@@ -510,7 +511,7 @@ export default function ImportCustomersModal({ onClose, onSuccess }: ImportCusto
                           <td style={{ fontWeight: 600 }}>{r.name}</td>
                           <td><PhoneLink phone={r.phone} fallback="—" /></td>
                           <td style={{ color: "var(--text-muted)" }}>{r.email || "—"}</td>
-                          <td><span style={{ maxWidth: "180px", display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.jobAddress || "—"}</span></td>
+                          <td><span style={{ maxWidth: "180px", display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.jobAddress ? <AddressLink address={r.jobAddress} /> : "—"}</span></td>
                         </tr>
                       ))}
                     </tbody>
@@ -570,13 +571,13 @@ export default function ImportCustomersModal({ onClose, onSuccess }: ImportCusto
                           <div className="font-semibold mb-1" style={{ color: "var(--text-secondary)" }}>Existing</div>
                           <div><span style={{ color: "var(--text-muted)" }}>Phone:</span> <PhoneLink phone={c.existing.phone} fallback="—" /></div>
                           <div><span style={{ color: "var(--text-muted)" }}>Email:</span> {c.existing.email || "—"}</div>
-                          <div><span style={{ color: "var(--text-muted)" }}>Address:</span> {c.existing.jobAddress || "—"}</div>
+                          <div><span style={{ color: "var(--text-muted)" }}>Address:</span> {c.existing.jobAddress ? <AddressLink address={c.existing.jobAddress} /> : "—"}</div>
                         </div>
                         <div className="rounded p-2" style={{ background: "rgba(249,115,22,0.04)", border: "1px solid rgba(249,115,22,0.2)" }}>
                           <div className="font-semibold mb-1" style={{ color: "var(--accent-orange)" }}>Imported</div>
                           <div style={{ background: c.differences.some(d => d.field === "phone") ? "rgba(245,158,11,0.15)" : undefined, borderRadius: "3px", padding: "1px 3px" }}><span style={{ color: "var(--text-muted)" }}>Phone:</span> <PhoneLink phone={c.imported.phone} fallback="—" /></div>
                           <div style={{ background: c.differences.some(d => d.field === "email") ? "rgba(245,158,11,0.15)" : undefined, borderRadius: "3px", padding: "1px 3px" }}><span style={{ color: "var(--text-muted)" }}>Email:</span> {c.imported.email || "—"}</div>
-                          <div style={{ background: c.differences.some(d => d.field === "jobAddress") ? "rgba(245,158,11,0.15)" : undefined, borderRadius: "3px", padding: "1px 3px" }}><span style={{ color: "var(--text-muted)" }}>Address:</span> {c.imported.jobAddress || "—"}</div>
+                          <div style={{ background: c.differences.some(d => d.field === "jobAddress") ? "rgba(245,158,11,0.15)" : undefined, borderRadius: "3px", padding: "1px 3px" }}><span style={{ color: "var(--text-muted)" }}>Address:</span> {c.imported.jobAddress ? <AddressLink address={c.imported.jobAddress} /> : "—"}</div>
                         </div>
                       </div>
 

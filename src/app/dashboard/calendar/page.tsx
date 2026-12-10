@@ -6,6 +6,7 @@ import CalendarAddJobModal, {
 } from "@/components/CalendarAddJobModal";
 import EditJobModal from "@/components/EditJobModal";
 import PhoneLink from "@/components/PhoneLink";
+import AddressLink from "@/components/AddressLink";
 import { getDisplayName } from "@/lib/customerName";
 import {
   CalendarJob,
@@ -1706,7 +1707,7 @@ function CalendarInner() {
                     </div>
                   )}
                   <div className="text-sm" style={{ color: "var(--text-secondary)" }}>
-                    📍 {detailJob.customer.jobAddress}
+                    📍 <AddressLink address={detailJob.customer.jobAddress} />
                   </div>
                   <div className="text-sm" style={{ color: "var(--text-secondary)" }}>
                     👷 {detailJob.employeeName} · ⏱ {detailJob.totalHoursWorked}h

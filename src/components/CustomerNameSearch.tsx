@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useState, type KeyboardEvent } from "react";
 import { MIN_CUSTOMER_SUGGESTION_LENGTH, type CustomerSuggestion } from "@/lib/customerName";
+import AddressLink from "@/components/AddressLink";
 
 interface Props {
   value: string;
@@ -97,8 +98,13 @@ export default function CustomerNameSearch({ value, status, bill, onChange, onSe
                     className="block w-full cursor-pointer rounded-md px-3 py-2 text-left text-sm aria-selected:bg-orange-500/15"
                     onMouseEnter={() => setActive(index)} onMouseDown={(e) => e.preventDefault()} onClick={() => select(customer)}>
                     <span className="font-medium">{customer.name}</span>
-                    <span className="block text-xs text-(--text-secondary)">#{customer.id}{customer.jobAddress && ` · ${customer.jobAddress}`}</span>
+                    <span className="block text-xs text-(--text-secondary)">#{customer.id}</span>
                   </button>
+                  {customer.jobAddress && (
+                    <div className="px-3 pb-2 text-xs text-(--text-secondary)" onMouseDown={(e) => e.preventDefault()}>
+                      <AddressLink address={customer.jobAddress} />
+                    </div>
+                  )}
                 </li>
               ))}
             </ul>

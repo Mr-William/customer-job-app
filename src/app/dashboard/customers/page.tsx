@@ -5,6 +5,7 @@ import EditJobModal from "@/components/EditJobModal";
 import ViewJobModal from "@/components/ViewJobModal";
 import ImportCustomersModal from "@/components/ImportCustomersModal";
 import PhoneLink from "@/components/PhoneLink";
+import AddressLink from "@/components/AddressLink";
 import ScheduledLine from "@/components/ScheduledLine";
 import AddressAutocomplete from "@/components/AddressAutocomplete";
 import { getDisplayName } from "@/lib/customerName";
@@ -304,7 +305,7 @@ export default function CustomersPage() {
                       {customer.email && <span className="ml-4">✉️ {customer.email}</span>}
                     </div>
                     <div className="text-sm" style={{ color: "var(--text-secondary)" }}>
-                      📍 {customer.jobAddress || <span style={{ color: "var(--text-muted)" }}>No address</span>}
+                      📍 {customer.jobAddress ? <AddressLink address={customer.jobAddress} /> : <span style={{ color: "var(--text-muted)" }}>No address</span>}
                     </div>
                   </div>
                 </div>

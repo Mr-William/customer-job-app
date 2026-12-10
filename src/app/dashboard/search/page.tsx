@@ -4,6 +4,7 @@ import EditJobModal from "@/components/EditJobModal";
 import ViewJobModal from "@/components/ViewJobModal";
 import AddJobModal from "@/components/AddJobModal";
 import PhoneLink from "@/components/PhoneLink";
+import AddressLink from "@/components/AddressLink";
 import ScheduledLine from "@/components/ScheduledLine";
 import AddressAutocomplete from "@/components/AddressAutocomplete";
 import CustomerNameSearch from "@/components/CustomerNameSearch";
@@ -383,7 +384,7 @@ export default function SearchPage() {
                           </div>
                           <div className="text-sm space-y-1" style={{ color: "var(--text-secondary)" }}>
                             <div>📞 <PhoneLink phone={customer.phone} />{customer.email && <span className="ml-4">✉️ {customer.email}</span>}</div>
-                            <div>📍 {customer.jobAddress || <span style={{ color: "var(--text-muted)" }}>No address</span>}</div>
+                            <div>📍 {customer.jobAddress ? <AddressLink address={customer.jobAddress} /> : <span style={{ color: "var(--text-muted)" }}>No address</span>}</div>
                           </div>
                         </div>
                         <div className="flex gap-2 flex-wrap">
