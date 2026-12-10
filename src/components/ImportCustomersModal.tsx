@@ -511,7 +511,7 @@ export default function ImportCustomersModal({ onClose, onSuccess }: ImportCusto
                           <td style={{ fontWeight: 600 }}>{r.name}</td>
                           <td><PhoneLink phone={r.phone} fallback="—" /></td>
                           <td style={{ color: "var(--text-muted)" }}>{r.email || "—"}</td>
-                          <td><span style={{ maxWidth: "180px", display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{r.jobAddress ? <AddressLink address={r.jobAddress} /> : "—"}</span></td>
+                          <td><span style={{ maxWidth: "180px", display: "block", whiteSpace: "normal" }}>{r.jobAddress ? <AddressLink address={r.jobAddress} /> : "—"}</span></td>
                         </tr>
                       ))}
                     </tbody>
