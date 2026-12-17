@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
-import { db, ensureCalendarColumns } from "@/db";
-import { customers, jobs } from "@/db/schema";
+import { db, ensureCalendarColumns, ensureJobGroupColumns } from "@/db";
+import { customers, jobGroups, jobs } from "@/db/schema";
 import { getSession } from "@/lib/auth";
-import { count, eq, and } from "drizzle-orm";
+import { and, count, eq, isNull } from "drizzle-orm";
 
 function todayKey(): string {
   const now = new Date();
@@ -14,6 +14,7 @@ export async function GET() {
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   await ensureCalendarColumns();
+  await ensureJobGroupColumns();
 
   const [{ totalCustomers }] = await db
     .select({ totalCustomers: count() })
@@ -38,21 +39,41 @@ export async function GET() {
     .from(jobs)
     .where(eq(jobs.additionalWorkRecommended, true));
 
-  const [{ billsSent }] = await db
-    .select({ billsSent: count() })
+  // ── Billing units ──
+  // A grouped job is billed with its group, so bills are counted per billing
+  // unit: each ungrouped job with its own flags counts once, and each group
+  // counts once no matter how many jobs it contains.
+  const [{ standaloneSent }] = await db
+    .select({ standaloneSent: count() })
     .from(jobs)
-    .where(eq(jobs.billSent, true));
+    .where(and(isNull(jobs.groupId), eq(jobs.billSent, true)));
+  const [{ standalonePaid }] = await db
+    .select({ standalonePaid: count() })
+    .from(jobs)
+    .where(and(isNull(jobs.groupId), eq(jobs.billPaid, true)));
+  const [{ groupSent }] = await db
+    .select({ groupSent: count() })
+    .from(jobGroups)
+    .where(eq(jobGroups.billSent, true));
+  const [{ groupPaid }] = await db
+    .select({ groupPaid: count() })
+    .from(jobGroups)
+    .where(eq(jobGroups.billPaid, true));
+  const [{ standaloneOutstanding }] = await db
+    .select({ standaloneOutstanding: count() })
+    .from(jobs)
+    .where(
+      and(isNull(jobs.groupId), eq(jobs.billSent, true), eq(jobs.billPaid, false))
+    );
+  const [{ groupOutstanding }] = await db
+    .select({ groupOutstanding: count() })
+    .from(jobGroups)
+    .where(and(eq(jobGroups.billSent, true), eq(jobGroups.billPaid, false)));
 
-  const [{ billsPaid }] = await db
-    .select({ billsPaid: count() })
-    .from(jobs)
-    .where(eq(jobs.billPaid, true));
-
-  // Outstanding = bill sent but not paid
-  const [{ outstandingBills }] = await db
-    .select({ outstandingBills: count() })
-    .from(jobs)
-    .where(and(eq(jobs.billSent, true), eq(jobs.billPaid, false)));
+  const billsSent = standaloneSent + groupSent;
+  const billsPaid = standalonePaid + groupPaid;
+  // Outstanding = bill sent but not paid (per billing unit)
+  const outstandingBills = standaloneOutstanding + groupOutstanding;
 
   // Jobs scheduled for the current day (dashboard "Today's Jobs" card)
   const [{ todaysJobs }] = await db

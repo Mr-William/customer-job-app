@@ -46,12 +46,33 @@ export const customers = pgTable("customers", {
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
 
+// ─── Job groups ──────────────────────────────────────────────────────────────
+// Several jobs of one customer can be grouped so they are billed as a single
+// unit: while grouped, the billing flags on each job are ignored and the
+// group's flags are the ones metrics count. Groups are created implicitly
+// when a job is marked as "part of another job".
+export const jobGroups = pgTable("job_groups", {
+  id: serial("id").primaryKey(),
+  customerId: integer("customer_id")
+    .notNull()
+    .references(() => customers.id, { onDelete: "cascade" }),
+  label: varchar("label", { length: 200 }),
+  billSent: boolean("bill_sent").notNull().default(false),
+  billPaid: boolean("bill_paid").notNull().default(false),
+  createdAt: timestamp("created_at").notNull().defaultNow(),
+  updatedAt: timestamp("updated_at").notNull().defaultNow(),
+});
+
 // ─── Jobs ────────────────────────────────────────────────────────────────────
 export const jobs = pgTable("jobs", {
   id: serial("id").primaryKey(),
   customerId: integer("customer_id")
     .notNull()
     .references(() => customers.id, { onDelete: "cascade" }),
+  // Billing group this job belongs to. Null = job bills on its own.
+  groupId: integer("group_id").references(() => jobGroups.id, {
+    onDelete: "set null",
+  }),
   employeeName: varchar("employee_name", { length: 150 }).notNull(),
   totalHoursWorked: real("total_hours_worked").notNull(),
   workCompleted: text("work_completed").notNull(),

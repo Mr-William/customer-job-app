@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { db, ensureCalendarColumns } from "@/db";
+import { db, ensureCalendarColumns, ensureJobGroupColumns } from "@/db";
 import { jobs } from "@/db/schema";
+import { cleanupGroupAfterJobDelete, ensureGroupForTarget, leaveGroup } from "@/db/jobGroups";
 import { eq } from "drizzle-orm";
 import { getSession } from "@/lib/auth";
 
@@ -13,6 +14,8 @@ export async function PUT(
 ) {
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+  await ensureJobGroupColumns();
 
   const { id } = await params;
   const jobId = parseInt(id);
@@ -31,36 +34,106 @@ export async function PUT(
     scheduledDate,
     scheduledTime,
     scheduledEndTime,
+    partOfJobId,
+    removeFromGroup,
   } = body;
 
-  const [updated] = await db
-    .update(jobs)
-    .set({
-      employeeName,
-      totalHoursWorked: parseFloat(totalHoursWorked),
-      workCompleted,
-      jobCompleted: !!jobCompleted,
-      jobPartiallyCompleted: !!jobPartiallyCompleted && !jobCompleted,
-      additionalWorkRecommended: !!additionalWorkRecommended,
-      billSent: !!billSent,
-      billPaid: !!billPaid,
-      additionalDetails: additionalDetails || null,
-      // Only touch the schedule when the client sends the field (allows clearing with null/"")
-      ...(body && Object.prototype.hasOwnProperty.call(body, "scheduledDate")
-        ? { scheduledDate: scheduledDate || null }
-        : {}),
-      ...(body && Object.prototype.hasOwnProperty.call(body, "scheduledTime")
-        ? { scheduledTime: scheduledTime || null }
-        : {}),
-      ...(body && Object.prototype.hasOwnProperty.call(body, "scheduledEndTime")
-        ? { scheduledEndTime: scheduledEndTime || null }
-        : {}),
-      updatedAt: new Date(),
-    })
-    .where(eq(jobs.id, jobId))
-    .returning();
+  if (partOfJobId && removeFromGroup) {
+    return NextResponse.json(
+      { error: "Choose either a job to group with or to leave the group, not both." },
+      { status: 400 }
+    );
+  }
 
-  return NextResponse.json({ job: updated });
+  const [current] = await db
+    .select()
+    .from(jobs)
+    .where(eq(jobs.id, jobId))
+    .limit(1);
+  if (!current) {
+    return NextResponse.json({ error: "Job not found." }, { status: 404 });
+  }
+
+  // ── Grouping: "part of another job" / leave the group ──
+  let groupId: number | null = current.groupId ?? null;
+  let carryFlags: { billSent: boolean; billPaid: boolean } | null = null;
+  const hasGroupOp =
+    (partOfJobId !== undefined && partOfJobId !== null && partOfJobId !== "") ||
+    !!removeFromGroup;
+
+  if (partOfJobId !== undefined && partOfJobId !== null && partOfJobId !== "") {
+    const result = await ensureGroupForTarget(
+      db,
+      Number(current.customerId),
+      Number(partOfJobId),
+      jobId
+    );
+    if (!result.ok) {
+      return NextResponse.json({ error: result.error }, { status: 400 });
+    }
+    if (current.groupId && current.groupId !== result.groupId) {
+      // Moving from one group to another: clean up the old group.
+      await leaveGroup(db, jobId, current.groupId);
+    }
+    groupId = result.groupId;
+  } else if (removeFromGroup && current.groupId) {
+    carryFlags = await leaveGroup(db, jobId, current.groupId);
+    groupId = null;
+  }
+
+  const finalGrouped = groupId !== null;
+
+  const patch: Partial<typeof jobs.$inferInsert> = {
+    employeeName,
+    totalHoursWorked: parseFloat(totalHoursWorked),
+    workCompleted,
+    jobCompleted: !!jobCompleted,
+    jobPartiallyCompleted: !!jobPartiallyCompleted && !jobCompleted,
+    additionalWorkRecommended: !!additionalWorkRecommended,
+    additionalDetails: additionalDetails || null,
+    // Only touch the schedule when the client sends the field (allows clearing with null/"")
+    ...(body && Object.prototype.hasOwnProperty.call(body, "scheduledDate")
+      ? { scheduledDate: scheduledDate || null }
+      : {}),
+    ...(body && Object.prototype.hasOwnProperty.call(body, "scheduledTime")
+      ? { scheduledTime: scheduledTime || null }
+      : {}),
+    ...(body && Object.prototype.hasOwnProperty.call(body, "scheduledEndTime")
+      ? { scheduledEndTime: scheduledEndTime || null }
+      : {}),
+    updatedAt: new Date(),
+  };
+
+  if (hasGroupOp) {
+    patch.groupId = groupId;
+  }
+
+  // When the job ends up grouped, billing belongs to the group: the job's
+  // own flags are left alone (ignored while grouped, resumed if ungrouped).
+  if (!finalGrouped) {
+    if (carryFlags) {
+      // Leaving a group: the group's billing carries over (never downgrade
+      // it here — an explicit later edit can clear it).
+      patch.billSent = carryFlags.billSent || !!billSent;
+      patch.billPaid = carryFlags.billPaid || !!billPaid;
+    } else {
+      patch.billSent = !!billSent;
+      patch.billPaid = !!billPaid;
+    }
+  }
+
+  try {
+    const [updated] = await db
+      .update(jobs)
+      .set(patch)
+      .where(eq(jobs.id, jobId))
+      .returning();
+
+    return NextResponse.json({ job: updated });
+  } catch (err) {
+    console.error(err);
+    return NextResponse.json({ error: "Failed to update job." }, { status: 500 });
+  }
 }
 
 // PATCH — lightweight partial updates used by the calendar:
@@ -78,6 +151,7 @@ export async function PATCH(
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   await ensureCalendarColumns();
+  await ensureJobGroupColumns();
 
   const { id } = await params;
   const jobId = parseInt(id);
@@ -157,10 +231,24 @@ export async function DELETE(
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
+  await ensureJobGroupColumns();
+
   const { id } = await params;
   const jobId = parseInt(id);
 
+  const [current] = await db
+    .select({ id: jobs.id, groupId: jobs.groupId })
+    .from(jobs)
+    .where(eq(jobs.id, jobId))
+    .limit(1);
+
   await db.delete(jobs).where(eq(jobs.id, jobId));
+
+  // A group that drops to one (or zero) members dissolves, carrying its
+  // billing flags onto the remaining job.
+  if (current?.groupId) {
+    await cleanupGroupAfterJobDelete(db, current.groupId);
+  }
 
   return NextResponse.json({ message: "Job deleted." });
 }

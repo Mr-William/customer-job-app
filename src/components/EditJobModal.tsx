@@ -8,6 +8,7 @@ import JobPhotoGallery from "@/components/JobPhotoGallery";
 
 interface Job {
   id: number;
+  customerId: number;
   employeeName: string;
   totalHoursWorked: number;
   workCompleted: string;
@@ -17,9 +18,23 @@ interface Job {
   billSent: boolean;
   billPaid: boolean;
   additionalDetails: string | null;
+  groupId?: number | null;
   scheduledDate?: string | null;
   scheduledTime?: string | null;
   scheduledEndTime?: string | null;
+}
+
+// Minimal shapes for the "part of another job" picker.
+interface PickerJob {
+  id: number;
+  employeeName: string;
+  scheduledDate?: string | null;
+  groupId?: number | null;
+}
+interface PickerGroup {
+  id: number;
+  billSent: boolean;
+  billPaid: boolean;
 }
 
 interface EditJobModalProps {
@@ -103,6 +118,67 @@ export default function EditJobModal({
     job.scheduledEndTime || ""
   );
 
+  // "This job is part of another job" → joins/keeps a billing group.
+  const [partOfGroup, setPartOfGroup] = useState(!!job.groupId);
+  const [partOfJobId, setPartOfJobId] = useState("");
+  const [pickerJobs, setPickerJobs] = useState<PickerJob[] | null>(null);
+  const [pickerGroups, setPickerGroups] = useState<PickerGroup[] | null>(null);
+  const [pickerError, setPickerError] = useState("");
+
+  const loadPicker = async () => {
+    try {
+      const res = await fetch(`/api/customers/${job.customerId}`);
+      if (!res.ok) throw new Error("load failed");
+      const data = await res.json();
+      setPickerJobs(data.customer?.jobs || []);
+      setPickerGroups(data.customer?.jobGroups || []);
+    } catch {
+      setPickerError("Could not load this customer's jobs.");
+    }
+  };
+
+  // Load the customer's jobs once: needed for the group's billing status
+  // (shown read-only while grouped) and for the "part of" picker. Uses the
+  // same inline-chain pattern as the photo load above.
+  useEffect(() => {
+    let cancelled = false;
+    fetch(`/api/customers/${job.customerId}`)
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error("load failed"))))
+      .then((data) => {
+        if (cancelled) return;
+        setPickerJobs(data.customer?.jobs || []);
+        setPickerGroups(data.customer?.jobGroups || []);
+      })
+      .catch(() => {
+        if (!cancelled) setPickerError("Could not load this customer's jobs.");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [job.customerId]);
+
+  const currentGroup =
+    pickerGroups && job.groupId
+      ? pickerGroups.find((g) => g.id === job.groupId)
+      : undefined;
+  const currentGroupMembers = pickerJobs
+    ? pickerJobs.filter((j) => j.groupId === job.groupId).length
+    : 0;
+
+  function handlePartOfGroupChange(checked: boolean) {
+    setPartOfGroup(checked);
+    if (checked) {
+      if (!pickerJobs && !pickerError) void loadPicker();
+    } else {
+      setPartOfJobId("");
+      if (job.groupId && currentGroup) {
+        // Leaving the group on save: the group's billing carries over, so
+        // pre-fill the radios with it.
+        setBillStatus(currentGroup.billPaid ? "paid" : currentGroup.billSent ? "sent" : "");
+      }
+    }
+  }
+
   const invalidTimeRange =
     scheduledStartTime !== "" &&
     scheduledEndTime !== "" &&
@@ -133,6 +209,10 @@ export default function EditJobModal({
       setError("End time must be after start time.");
       return;
     }
+    if (partOfGroup && !partOfJobId && !job.groupId) {
+      setError("Select the job this job is part of.");
+      return;
+    }
     setLoading(true);
     try {
       const res = await fetch(`/api/jobs/${job.id}`, {
@@ -151,6 +231,16 @@ export default function EditJobModal({
           scheduledDate: scheduledDate || null,
           scheduledTime: scheduledStartTime || null,
           scheduledEndTime: scheduledEndTime || null,
+          // Grouping: join the picked job's group (created if needed), keep
+          // the current group, or leave it. The server ignores this job's
+          // own bill flags while it is grouped.
+          ...(partOfGroup
+            ? partOfJobId
+              ? { partOfJobId: Number(partOfJobId) }
+              : {}
+            : job.groupId
+              ? { removeFromGroup: true }
+              : {}),
         }),
       });
       const data = await res.json();
@@ -262,7 +352,8 @@ export default function EditJobModal({
             </p>
           </div>
 
-          {jobCompleted && (
+          {/* Billing — hidden while grouped: the group is billed once */}
+          {jobCompleted && !partOfGroup && (
             <div className="fade-in" style={{ padding: "16px", borderRadius: "8px", background: "rgba(34,197,94,0.05)", border: "1px solid rgba(34,197,94,0.2)" }}>
               <label className="dr-label mb-3" style={{ color: "var(--success)" }}>Billing Status</label>
               <div className="space-y-2">
@@ -277,6 +368,99 @@ export default function EditJobModal({
               </div>
             </div>
           )}
+
+          {/* Grouping — bill several jobs as one */}
+          <div
+            className="fade-in"
+            style={{
+              padding: "16px",
+              borderRadius: "8px",
+              background: "rgba(139,92,246,0.05)",
+              border: "1px solid rgba(139,92,246,0.25)",
+            }}
+          >
+            <label
+              className="flex items-center gap-3 cursor-pointer"
+              style={{ opacity: !pickerJobs && !pickerError && !job.groupId ? 0.6 : 1 }}
+            >
+              <input
+                type="checkbox"
+                checked={partOfGroup}
+                disabled={!job.groupId && (!pickerJobs || !!pickerError)}
+                onChange={(e) => handlePartOfGroupChange(e.target.checked)}
+                style={{ accentColor: "#8b5cf6", width: "16px", height: "16px" }}
+              />
+              <span className="font-medium text-sm" style={{ color: "var(--text-primary)" }}>
+                This job is part of another job (billed together)
+              </span>
+            </label>
+            {pickerError && (
+              <p className="text-xs mt-2" style={{ color: "var(--danger, #ef4444)" }}>
+                {pickerError}
+              </p>
+            )}
+            {!pickerError && !job.groupId && pickerJobs && pickerJobs.length === 0 && (
+              <p className="text-xs mt-2" style={{ color: "var(--text-muted)" }}>
+                No other jobs for this customer yet — grouping becomes available once
+                there is another job to group with.
+              </p>
+            )}
+            {partOfGroup && (
+              <div className="mt-3 fade-in">
+                {job.groupId && (
+                  <div
+                    className="rounded-lg p-3 mb-3"
+                    style={{ background: "rgba(139,92,246,0.08)", border: "1px solid rgba(139,92,246,0.3)" }}
+                  >
+                    <p className="text-sm" style={{ color: "var(--text-primary)" }}>
+                      📦 Billed once with {pickerJobs ? `${currentGroupMembers} jobs` : "its group…"}
+                      {currentGroup && (
+                        <>
+                          {" — "}
+                          {currentGroup.billPaid ? "💰 Bill paid" : currentGroup.billSent ? "📄 Bill sent" : "Not billed yet"}
+                        </>
+                      )}
+                    </p>
+                    <p className="text-xs mt-1" style={{ color: "var(--text-muted)" }}>
+                      Billing status for the whole group is managed from the customer&apos;s
+                      job list (or by changing the selection below).
+                    </p>
+                  </div>
+                )}
+                <label className="dr-label" htmlFor="edit-job-part-of">
+                  This job is part of:
+                </label>
+                <select
+                  id="edit-job-part-of"
+                  className="dr-input"
+                  value={partOfJobId}
+                  onChange={(e) => setPartOfJobId(e.target.value)}
+                >
+                  <option value="">
+                    {job.groupId ? "Current group (unchanged)" : "Select a job…"}
+                  </option>
+                  {(pickerJobs || [])
+                    .filter((j) => j.id !== job.id)
+                    .map((j) => (
+                      <option key={j.id} value={j.id}>
+                        #{j.id} · {j.employeeName}
+                        {j.scheduledDate ? ` · ${j.scheduledDate}` : ""}
+                        {j.groupId
+                          ? j.groupId === job.groupId
+                            ? " · current group"
+                            : ` · group of ${(pickerJobs || []).filter((p) => p.groupId === j.groupId).length} jobs`
+                          : ""}
+                      </option>
+                    ))}
+                </select>
+                <p className="text-xs mt-1" style={{ color: "var(--text-muted)" }}>
+                  Grouped jobs become one billing unit: the group is billed once, and
+                  more jobs can be added to it later. Untick to leave the group when
+                  saving.
+                </p>
+              </div>
+            )}
+          </div>
 
           <div>
             <label className="dr-label" htmlFor="edit-job-scheduled-date">

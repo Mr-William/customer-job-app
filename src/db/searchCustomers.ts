@@ -1,6 +1,6 @@
-import { and, desc, eq, inArray, or, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, or, sql, type SQL } from "drizzle-orm";
 import type { NodePgDatabase } from "drizzle-orm/node-postgres";
-import { customers, jobs } from "./schema.ts";
+import { customers, jobGroups, jobs } from "./schema.ts";
 import { MIN_CUSTOMER_SUGGESTION_LENGTH } from "../lib/customerName.ts";
 
 interface SearchOptions {
@@ -29,9 +29,31 @@ export async function searchCustomers(db: NodePgDatabase, options: SearchOptions
   else if (status === "partial") jobStatus = eq(jobs.jobPartiallyCompleted, true);
   else if (status === "additional") jobStatus = eq(jobs.additionalWorkRecommended, true);
 
+  // Billing filters match per billing *unit*: an ungrouped job's own flags,
+  // or — for a grouped job — the flags of the group it belongs to (so a
+  // customer whose grouped jobs are billed as one unit matches exactly once
+  // regardless of how many jobs are in the group).
   let billStatus: SQL | undefined;
-  if (bill === "paid") billStatus = eq(jobs.billPaid, true);
-  else if (bill === "sent" || bill === "outstanding") billStatus = and(eq(jobs.billSent, true), eq(jobs.billPaid, false));
+  if (bill === "paid") {
+    billStatus = or(
+      and(isNull(jobs.groupId), eq(jobs.billPaid, true)),
+      inArray(
+        jobs.groupId,
+        db.select({ id: jobGroups.id }).from(jobGroups).where(eq(jobGroups.billPaid, true))
+      )
+    );
+  } else if (bill === "sent" || bill === "outstanding") {
+    billStatus = or(
+      and(isNull(jobs.groupId), eq(jobs.billSent, true), eq(jobs.billPaid, false)),
+      inArray(
+        jobs.groupId,
+        db
+          .select({ id: jobGroups.id })
+          .from(jobGroups)
+          .where(and(eq(jobGroups.billSent, true), eq(jobGroups.billPaid, false)))
+      )
+    );
+  }
 
   // The status and billing matches can come from different jobs for the same customer.
   function hasJob(condition?: SQL) {
@@ -65,6 +87,8 @@ export async function searchCustomers(db: NodePgDatabase, options: SearchOptions
   const results = await Promise.all(rows.map(async (customer) => ({
     ...customer,
     jobs: await db.select().from(jobs).where(eq(jobs.customerId, customer.id)).orderBy(desc(jobs.createdAt)),
+    // Billing groups let the UI aggregate grouped jobs into one bill.
+    jobGroups: await db.select().from(jobGroups).where(eq(jobGroups.customerId, customer.id)).orderBy(jobGroups.id),
   })));
   return { customers: results };
 }

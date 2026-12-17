@@ -25,6 +25,8 @@ export interface CalendarJob {
   billSent: boolean;
   billPaid: boolean;
   additionalDetails: string | null;
+  // Billing group: while set, billing status comes from the group, not the job.
+  groupId?: number | null;
   scheduledDate: string | null;
   scheduledTime: string | null;
   scheduledEndTime: string | null;

@@ -3,7 +3,7 @@ import { after, before, test } from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 import { generateDrizzleJson, generateMigration } from "drizzle-kit/api";
 import { drizzle } from "drizzle-orm/pglite";
-import { customers, jobs } from "../src/db/schema.ts";
+import { customers, jobGroups, jobs } from "../src/db/schema.ts";
 import { searchCustomers } from "../src/db/searchCustomers.ts";
 
 // Execute the same PostgreSQL queries against the app's schema without a live database.
@@ -13,7 +13,10 @@ const search = (options) => searchCustomers(db, options);
 const ids = (rows) => rows.map(({ id }) => id).sort((a, b) => a - b);
 
 before(async () => {
-  const ddl = await generateMigration(generateDrizzleJson({}), generateDrizzleJson({ customers, jobs }));
+  const ddl = await generateMigration(
+    generateDrizzleJson({}),
+    generateDrizzleJson({ customers, jobGroups, jobs })
+  );
   await pg.exec(ddl.join("\n"));
   await db.insert(customers).values([
     { id: 1, firstName: "Robin", lastName: "Banks", phone: "312-555-0100", jobAddress: "1 Birch Lane" },

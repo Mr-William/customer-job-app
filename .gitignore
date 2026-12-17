@@ -9,3 +9,5 @@ coverage
 .env.*.local
 .DS_Store
 tsconfig.tsbuildinfo
+# Local smoke-test harness (PGlite TCP server + scripts) — not part of the app
+.smoke/
