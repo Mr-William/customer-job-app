@@ -51,6 +51,35 @@ export async function ensureCalendarColumns() {
   }
 }
 
+// Job grouping (billing): job_groups table + jobs.group_id. Idempotent like
+// the calendar columns above, applied at startup and on-demand by routes.
+let jobGroupColumnsReady: Promise<void> | null = null;
+export function ensureJobGroupColumns(): Promise<void> {
+  if (!process.env.DATABASE_URL) return Promise.resolve(); // dev without DB — callers handle it
+  if (!jobGroupColumnsReady) {
+    jobGroupColumnsReady = (async () => {
+      await getDb().execute(
+        sql`CREATE TABLE IF NOT EXISTS "job_groups" (
+          "id" SERIAL PRIMARY KEY,
+          "customer_id" INTEGER NOT NULL REFERENCES "customers"("id") ON DELETE CASCADE,
+          "label" VARCHAR(200),
+          "bill_sent" BOOLEAN NOT NULL DEFAULT FALSE,
+          "bill_paid" BOOLEAN NOT NULL DEFAULT FALSE,
+          "created_at" TIMESTAMP NOT NULL DEFAULT NOW(),
+          "updated_at" TIMESTAMP NOT NULL DEFAULT NOW()
+        )`
+      );
+      await getDb().execute(
+        sql`ALTER TABLE "jobs" ADD COLUMN IF NOT EXISTS "group_id" INTEGER REFERENCES "job_groups"("id") ON DELETE SET NULL`
+      );
+    })().catch((error) => {
+      console.error("Failed to ensure job group columns:", error);
+      jobGroupColumnsReady = null; // allow a retry on the next call
+    });
+  }
+  return jobGroupColumnsReady;
+}
+
 // Calendar feeds are account-specific, so their bearer token is stored on users.
 // Keep this additive for installations that predate the subscription feature.
 export async function ensureCalendarFeedTokenColumn() {

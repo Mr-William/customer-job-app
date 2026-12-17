@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { db } from "@/db";
-import { customers, jobs } from "@/db/schema";
+import { db, ensureJobGroupColumns } from "@/db";
+import { customers, jobGroups, jobs } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { getSession } from "@/lib/auth";
 
@@ -10,6 +10,8 @@ export async function GET(
 ) {
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+  await ensureJobGroupColumns();
 
   const { id } = await params;
   const customerId = parseInt(id);
@@ -29,7 +31,17 @@ export async function GET(
     .from(jobs)
     .where(eq(jobs.customerId, customerId));
 
-  return NextResponse.json({ customer: { ...customer, jobs: customerJobs } });
+  // Billing groups: needed by the "part of another job" picker and to show
+  // one aggregated billing status for grouped jobs.
+  const customerGroups = await db
+    .select()
+    .from(jobGroups)
+    .where(eq(jobGroups.customerId, customerId))
+    .orderBy(jobGroups.id);
+
+  return NextResponse.json({
+    customer: { ...customer, jobs: customerJobs, jobGroups: customerGroups },
+  });
 }
 
 export async function PUT(

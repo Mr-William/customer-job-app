@@ -10,10 +10,12 @@ export async function register() {
       ensureDefaultAdmin,
       ensureCalendarColumns,
       ensureCalendarFeedTokenColumn,
+      ensureJobGroupColumns,
       ensureLastActiveColumn,
     } = await import("@/db");
     await ensureCalendarColumns();
     await ensureCalendarFeedTokenColumn();
+    await ensureJobGroupColumns();
     await ensureLastActiveColumn();
     await ensureDefaultAdmin();
   }

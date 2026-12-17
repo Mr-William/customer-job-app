@@ -58,6 +58,30 @@ function StatusDot({ job, size = 8 }: { job: CalendarJob; size?: number }) {
   );
 }
 
+// Billing badge for a grouped job: the group is the single billing unit, so
+// its shared status is fetched here (mounted fresh per detail popup).
+function GroupBillingBadges({ groupId }: { groupId: number }) {
+  const [group, setGroup] = useState<{ billSent: boolean; billPaid: boolean } | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    fetch(`/api/job-groups/${groupId}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!cancelled && data?.group) {
+          setGroup({ billSent: !!data.group.billSent, billPaid: !!data.group.billPaid });
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [groupId]);
+
+  if (group?.billPaid) return <span className="badge-success">💰 Paid (group)</span>;
+  if (group?.billSent) return <span className="badge-warning">📄 Sent (group)</span>;
+  return null;
+}
+
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 interface DayCell {
@@ -1726,11 +1750,18 @@ function CalendarInner() {
                         </>
                       );
                     })()}
-                    {detailJob.jobCompleted && detailJob.billPaid && (
-                      <span className="badge-success">💰 Paid</span>
-                    )}
-                    {detailJob.jobCompleted && detailJob.billSent && !detailJob.billPaid && (
-                      <span className="badge-warning">📄 Sent</span>
+                    {detailJob.groupId ? (
+                      // Billing belongs to the group — show its shared status.
+                      <GroupBillingBadges groupId={detailJob.groupId} />
+                    ) : (
+                      <>
+                        {detailJob.jobCompleted && detailJob.billPaid && (
+                          <span className="badge-success">💰 Paid</span>
+                        )}
+                        {detailJob.jobCompleted && detailJob.billSent && !detailJob.billPaid && (
+                          <span className="badge-warning">📄 Sent</span>
+                        )}
+                      </>
                     )}
                   </div>
                 </div>

@@ -1,7 +1,12 @@
 import { createHash } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { and, asc, eq, isNotNull } from "drizzle-orm";
-import { db, ensureCalendarColumns, ensureCalendarFeedTokenColumn } from "@/db";
+import {
+  db,
+  ensureCalendarColumns,
+  ensureCalendarFeedTokenColumn,
+  ensureJobGroupColumns,
+} from "@/db";
 import { customers, jobs, users } from "@/db/schema";
 import { getDisplayName } from "@/lib/customerName";
 import { buildCalendarIcs } from "@/lib/ical";
@@ -50,6 +55,7 @@ export async function GET(
 
   await ensureCalendarColumns();
   await ensureCalendarFeedTokenColumn();
+  await ensureJobGroupColumns();
 
   try {
     const [owner] = await db
