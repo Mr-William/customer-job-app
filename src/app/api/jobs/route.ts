@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db, ensureJobGroupColumns } from "@/db";
 import { jobs } from "@/db/schema";
-import { ensureGroupForTarget } from "@/db/jobGroups";
+import { ensureGroupForTarget, syncGroupCompletionStatus } from "@/db/jobGroups";
 import { getSession } from "@/lib/auth";
 
 const DATE_RE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
@@ -82,6 +82,13 @@ export async function POST(req: NextRequest) {
         scheduledEndTime: scheduledEndTime || null,
       })
       .returning();
+
+    if (groupId !== null) {
+      await syncGroupCompletionStatus(db, groupId, {
+        jobCompleted: job.jobCompleted,
+        jobPartiallyCompleted: job.jobPartiallyCompleted,
+      });
+    }
 
     return NextResponse.json({ job });
   } catch (err) {

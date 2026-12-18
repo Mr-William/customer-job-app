@@ -28,6 +28,7 @@ interface Job {
 interface PickerJob {
   id: number;
   employeeName: string;
+  workCompleted: string;
   scheduledDate?: string | null;
   groupId?: number | null;
 }
@@ -443,8 +444,7 @@ export default function EditJobModal({
                     .filter((j) => j.id !== job.id)
                     .map((j) => (
                       <option key={j.id} value={j.id}>
-                        #{j.id} · {j.employeeName}
-                        {j.scheduledDate ? ` · ${j.scheduledDate}` : ""}
+                        {j.scheduledDate || "No date"} - {j.workCompleted}
                         {j.groupId
                           ? j.groupId === job.groupId
                             ? " · current group"
@@ -454,9 +454,9 @@ export default function EditJobModal({
                     ))}
                 </select>
                 <p className="text-xs mt-1" style={{ color: "var(--text-muted)" }}>
-                  Grouped jobs become one billing unit: the group is billed once, and
-                  more jobs can be added to it later. Untick to leave the group when
-                  saving.
+                  Grouped jobs become one billing unit: the group is billed once, more jobs can be
+                  added later, and the completed/partial status is shared by all members. Untick to
+                  leave the group when saving.
                 </p>
               </div>
             )}

@@ -1,7 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db, ensureCalendarColumns, ensureJobGroupColumns } from "@/db";
 import { jobs } from "@/db/schema";
-import { cleanupGroupAfterJobDelete, ensureGroupForTarget, leaveGroup } from "@/db/jobGroups";
+import {
+  cleanupGroupAfterJobDelete,
+  ensureGroupForTarget,
+  leaveGroup,
+  syncGroupCompletionStatus,
+} from "@/db/jobGroups";
 import { eq } from "drizzle-orm";
 import { getSession } from "@/lib/auth";
 
@@ -129,6 +134,16 @@ export async function PUT(
       .where(eq(jobs.id, jobId))
       .returning();
 
+    if (!updated) {
+      return NextResponse.json({ error: "Job not found." }, { status: 404 });
+    }
+    if (updated.groupId) {
+      await syncGroupCompletionStatus(db, updated.groupId, {
+        jobCompleted: updated.jobCompleted,
+        jobPartiallyCompleted: updated.jobPartiallyCompleted,
+      });
+    }
+
     return NextResponse.json({ job: updated });
   } catch (err) {
     console.error(err);
@@ -216,6 +231,12 @@ export async function PATCH(
 
     if (!updated) {
       return NextResponse.json({ error: "Job not found." }, { status: 404 });
+    }
+    if (updated.groupId && patch.jobCompleted !== undefined) {
+      await syncGroupCompletionStatus(db, updated.groupId, {
+        jobCompleted: updated.jobCompleted,
+        jobPartiallyCompleted: updated.jobPartiallyCompleted,
+      });
     }
     return NextResponse.json({ job: updated });
   } catch (err) {

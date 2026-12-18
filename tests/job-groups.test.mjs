@@ -9,6 +9,7 @@ import {
   cleanupGroupAfterJobDelete,
   ensureGroupForTarget,
   leaveGroup,
+  syncGroupCompletionStatus,
 } from "../src/db/jobGroups.ts";
 import { searchCustomers } from "../src/db/searchCustomers.ts";
 import { customerBillStatus, partitionJobSegments } from "../src/lib/jobGroups.ts";
@@ -80,6 +81,43 @@ test("rejects grouping with another customer's job or with itself", async () => 
   assert.equal(itself.ok, false);
   const missing = await ensureGroupForTarget(db, 10, 999999);
   assert.equal(missing.ok, false);
+});
+
+test("completion status is shared across a group without changing additional-work recommendations", async () => {
+  const first = await insertJob(baseJob(10, {
+    jobCompleted: false,
+    jobPartiallyCompleted: false,
+    additionalWorkRecommended: true,
+  }));
+  const second = await insertJob(baseJob(10, {
+    jobCompleted: true,
+    jobPartiallyCompleted: false,
+    additionalWorkRecommended: false,
+  }));
+  const { groupId } = await ensureGroupForTarget(db, 10, first.id);
+  await db.update(jobs).set({ groupId }).where(eq(jobs.id, second.id));
+
+  // Completed takes precedence if legacy data has both flags set.
+  await syncGroupCompletionStatus(db, groupId, {
+    jobCompleted: true,
+    jobPartiallyCompleted: true,
+  });
+  let members = await db.select().from(jobs).where(eq(jobs.groupId, groupId));
+  assert.equal(members.length, 2);
+  assert.ok(members.every((job) => job.jobCompleted));
+  assert.ok(members.every((job) => !job.jobPartiallyCompleted));
+  assert.equal(members.find((job) => job.id === first.id).additionalWorkRecommended, true);
+  assert.equal(members.find((job) => job.id === second.id).additionalWorkRecommended, false);
+
+  // Reopening/partial completion also applies to every member.
+  await syncGroupCompletionStatus(db, groupId, {
+    jobCompleted: false,
+    jobPartiallyCompleted: true,
+  });
+  members = await db.select().from(jobs).where(eq(jobs.groupId, groupId));
+  assert.ok(members.every((job) => !job.jobCompleted && job.jobPartiallyCompleted));
+  assert.equal(members.find((job) => job.id === first.id).additionalWorkRecommended, true);
+  assert.equal(members.find((job) => job.id === second.id).additionalWorkRecommended, false);
 });
 
 // ── leaveGroup ───────────────────────────────────────────────────────────────
