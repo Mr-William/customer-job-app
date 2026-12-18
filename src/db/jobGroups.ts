@@ -19,6 +19,31 @@ export type GroupActionResult =
   | { ok: true; groupId: number }
   | { ok: false; error: string };
 
+export interface GroupCompletionStatus {
+  jobCompleted: boolean;
+  jobPartiallyCompleted: boolean;
+}
+
+/**
+ * Apply the completion status from the job that initiated a change to every
+ * member of its group. Additional-work recommendations stay job-specific.
+ */
+export async function syncGroupCompletionStatus(
+  db: Db,
+  groupId: number,
+  status: GroupCompletionStatus
+): Promise<void> {
+  const jobCompleted = !!status.jobCompleted;
+  await db
+    .update(jobs)
+    .set({
+      jobCompleted,
+      jobPartiallyCompleted: !jobCompleted && !!status.jobPartiallyCompleted,
+      updatedAt: new Date(),
+    })
+    .where(eq(jobs.groupId, groupId));
+}
+
 /**
  * Resolve the group a job should belong to because it is "part of"
  * `partOfJobId`. Creates the group when the target job stands alone.
