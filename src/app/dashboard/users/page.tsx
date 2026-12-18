@@ -5,6 +5,7 @@ import {
   formatLastLoginDate,
   formatLastLoginTitle,
 } from "@/lib/userActivity";
+import ConfirmationDialog from "@/components/ConfirmationDialog";
 
 interface AppUser {
   id: number;
@@ -25,7 +26,6 @@ export default function UsersPage() {
   const [forbidden, setForbidden] = useState(false);
   const [error, setError] = useState("");
   const [deleteTarget, setDeleteTarget] = useState<AppUser | null>(null);
-  const [deleting, setDeleting] = useState(false);
   const [approvingId, setApprovingId] = useState<number | null>(null);
   const [notice, setNotice] = useState("");
 
@@ -87,30 +87,19 @@ export default function UsersPage() {
 
   async function handleDelete() {
     if (!deleteTarget) return;
-    setDeleting(true);
     setError("");
     setNotice("");
-    try {
-      const res = await fetch(`/api/users/${deleteTarget.id}`, {
-        method: "DELETE",
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        setError(data.error || "Failed to delete user.");
-      } else {
-        setUsers((prev) => prev.filter((u) => u.id !== deleteTarget.id));
-        setNotice(
-          deleteTarget.approved
-            ? `${deleteTarget.firstName} ${deleteTarget.lastName}'s account was removed.`
-            : `${deleteTarget.firstName} ${deleteTarget.lastName}'s request was denied.`
-        );
-        setDeleteTarget(null);
-      }
-    } catch {
-      setError("Failed to delete user.");
-    } finally {
-      setDeleting(false);
-    }
+    const res = await fetch(`/api/users/${deleteTarget.id}`, { method: "DELETE" });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || "Failed to delete user.");
+
+    setUsers((prev) => prev.filter((u) => u.id !== deleteTarget.id));
+    setNotice(
+      deleteTarget.approved
+        ? `${deleteTarget.firstName} ${deleteTarget.lastName}'s account was removed.`
+        : `${deleteTarget.firstName} ${deleteTarget.lastName}'s request was denied.`
+    );
+    setDeleteTarget(null);
   }
 
   if (forbidden) {
@@ -282,39 +271,11 @@ export default function UsersPage() {
         </div>
       )}
 
-      {/* Delete confirmation modal */}
       {deleteTarget && (
-        <div
-          style={{
-            position: "fixed",
-            inset: 0,
-            background: "rgba(0,0,0,0.65)",
-            zIndex: 60,
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            padding: 16,
-          }}
-          onClick={() => !deleting && setDeleteTarget(null)}
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            style={{
-              background: "var(--bg-secondary)",
-              border: "1px solid var(--border-color)",
-              borderRadius: 12,
-              padding: 24,
-              maxWidth: 420,
-              width: "100%",
-            }}
-          >
-            <h2
-              className="text-lg font-bold mb-2"
-              style={{ color: "var(--text-primary)" }}
-            >
-              {deleteTarget.approved ? "Remove user?" : "Deny request?"}
-            </h2>
-            <p className="text-sm mb-5" style={{ color: "var(--text-muted)" }}>
+        <ConfirmationDialog
+          title={deleteTarget.approved ? "Remove user?" : "Deny request?"}
+          description={
+            <>
               This permanently deletes the account for{" "}
               <strong style={{ color: "var(--text-primary)" }}>
                 {deleteTarget.firstName} {deleteTarget.lastName}
@@ -323,44 +284,12 @@ export default function UsersPage() {
               {deleteTarget.approved
                 ? "They will immediately lose access."
                 : "They will be emailed that their request was denied."}
-            </p>
-            <div className="flex gap-3 justify-end">
-              <button
-                onClick={() => setDeleteTarget(null)}
-                disabled={deleting}
-                style={{
-                  background: "none",
-                  border: "1px solid var(--border-color)",
-                  color: "var(--text-primary)",
-                  borderRadius: 6,
-                  padding: "8px 16px",
-                  cursor: "pointer",
-                }}
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleDelete}
-                disabled={deleting}
-                style={{
-                  background: "#ef4444",
-                  border: "none",
-                  color: "white",
-                  borderRadius: 6,
-                  padding: "8px 16px",
-                  fontWeight: 600,
-                  cursor: deleting ? "wait" : "pointer",
-                }}
-              >
-                {deleting
-                  ? "Working..."
-                  : deleteTarget.approved
-                  ? "Remove"
-                  : "Deny"}
-              </button>
-            </div>
-          </div>
-        </div>
+            </>
+          }
+          confirmLabel={deleteTarget.approved ? "Remove" : "Deny"}
+          onCancel={() => setDeleteTarget(null)}
+          onConfirm={handleDelete}
+        />
       )}
     </div>
   );

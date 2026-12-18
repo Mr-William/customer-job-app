@@ -209,7 +209,7 @@ export default function AddJobModal({
             <label className="dr-label" htmlFor="add-job-scheduled-date">
               Scheduled Date{" "}
               <span style={{ color: "var(--text-muted)", fontWeight: 400 }}>
-                (optional — shows on the calendar)
+                (optional — leave blank to add to Unscheduled Jobs)
               </span>
             </label>
             <input

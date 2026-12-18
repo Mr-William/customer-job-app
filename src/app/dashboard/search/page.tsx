@@ -10,6 +10,7 @@ import AddressAutocomplete from "@/components/AddressAutocomplete";
 import CustomerNameSearch from "@/components/CustomerNameSearch";
 import GroupBillingSelect from "@/components/GroupBillingSelect";
 import GroupBillBadge from "@/components/GroupBillBadge";
+import ConfirmationDialog from "@/components/ConfirmationDialog";
 import { getDisplayName } from "@/lib/customerName";
 import { customerBillStatus, partitionJobSegments, type BillingGroup } from "@/lib/jobGroups";
 
@@ -81,6 +82,7 @@ export default function SearchPage() {
   const [editJob, setEditJob] = useState<{ job: Job; customerName: string } | null>(null);
   const [viewJob, setViewJob] = useState<{ job: Job; customerName: string } | null>(null);
   const [addJobCustomer, setAddJobCustomer] = useState<Customer | null>(null);
+  const [deleteJobTarget, setDeleteJobTarget] = useState<{ id: number; customerName: string; employeeName: string } | null>(null);
 
   // Edit customer inline
   const [editCustomerId, setEditCustomerId] = useState<number | null>(null);
@@ -218,9 +220,12 @@ export default function SearchPage() {
     }
   }
 
-  async function handleDeleteJob(jobId: number) {
-    await fetch(`/api/jobs/${jobId}`, { method: "DELETE" });
-    doSearch();
+  async function handleDeleteJob() {
+    if (!deleteJobTarget) return;
+    const res = await fetch(`/api/jobs/${deleteJobTarget.id}`, { method: "DELETE" });
+    if (!res.ok) throw new Error("Could not delete this job. Please try again.");
+    setDeleteJobTarget(null);
+    await doSearch();
   }
 
   return (
@@ -423,7 +428,7 @@ export default function SearchPage() {
                                     showBilling
                                     onView={() => setViewJob({ job: segment.job, customerName: getDisplayName(customer) })}
                                     onEdit={() => setEditJob({ job: segment.job, customerName: getDisplayName(customer) })}
-                                    onDelete={() => void handleDeleteJob(segment.job.id)}
+                                    onDelete={() => setDeleteJobTarget({ id: segment.job.id, customerName: getDisplayName(customer), employeeName: segment.job.employeeName })}
                                   />
                                 ) : (
                                   // One billing unit: every job of the group
@@ -457,7 +462,7 @@ export default function SearchPage() {
                                           showBilling={false}
                                           onView={() => setViewJob({ job, customerName: getDisplayName(customer) })}
                                           onEdit={() => setEditJob({ job, customerName: getDisplayName(customer) })}
-                                          onDelete={() => void handleDeleteJob(job.id)}
+                                          onDelete={() => setDeleteJobTarget({ id: job.id, customerName: getDisplayName(customer), employeeName: job.employeeName })}
                                         />
                                       ))}
                                     </div>
@@ -486,6 +491,18 @@ export default function SearchPage() {
         <AddJobModal customerId={addJobCustomer.id}
           customerName={getDisplayName(addJobCustomer)}
           onClose={() => setAddJobCustomer(null)} onSuccess={doSearch} />
+      )}
+      {deleteJobTarget && (
+        <ConfirmationDialog
+          title="Delete job?"
+          description={
+            <>
+              Permanently delete {deleteJobTarget.employeeName}&apos;s job for <strong style={{ color: "var(--text-primary)" }}>{deleteJobTarget.customerName}</strong>? This cannot be undone.
+            </>
+          }
+          onCancel={() => setDeleteJobTarget(null)}
+          onConfirm={handleDeleteJob}
+        />
       )}
     </div>
   );

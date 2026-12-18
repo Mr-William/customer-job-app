@@ -10,6 +10,7 @@ import ScheduledLine from "@/components/ScheduledLine";
 import AddressAutocomplete from "@/components/AddressAutocomplete";
 import GroupBillingSelect from "@/components/GroupBillingSelect";
 import GroupBillBadge from "@/components/GroupBillBadge";
+import ConfirmationDialog from "@/components/ConfirmationDialog";
 import { getDisplayName } from "@/lib/customerName";
 import { partitionJobSegments, type BillingGroup } from "@/lib/jobGroups";
 
@@ -201,7 +202,8 @@ export default function CustomersPage() {
   const [editJob, setEditJob] = useState<{ job: Job; customerName: string } | null>(null);
   const [viewJob, setViewJob] = useState<{ job: Job; customerName: string } | null>(null);
   const [editCustomer, setEditCustomer] = useState<Customer | null>(null);
-  const [deleteConfirm, setDeleteConfirm] = useState<number | null>(null);
+  const [deleteCustomerTarget, setDeleteCustomerTarget] = useState<{ id: number; name: string } | null>(null);
+  const [deleteJobTarget, setDeleteJobTarget] = useState<{ id: number; customerName: string; employeeName: string } | null>(null);
   const [showImport, setShowImport] = useState(false);
 
   // Sort state — the list always has an active sort, defaulting to name A→Z
@@ -302,15 +304,20 @@ export default function CustomersPage() {
     }
   }
 
-  async function handleDeleteCustomer(id: number) {
-    await fetch(`/api/customers/${id}`, { method: "DELETE" });
-    setDeleteConfirm(null);
-    loadCustomers();
+  async function handleDeleteCustomer() {
+    if (!deleteCustomerTarget) return;
+    const res = await fetch(`/api/customers/${deleteCustomerTarget.id}`, { method: "DELETE" });
+    if (!res.ok) throw new Error("Could not delete this customer. Please try again.");
+    setDeleteCustomerTarget(null);
+    await loadCustomers();
   }
 
-  async function handleDeleteJob(jobId: number) {
-    await fetch(`/api/jobs/${jobId}`, { method: "DELETE" });
-    loadCustomers();
+  async function handleDeleteJob() {
+    if (!deleteJobTarget) return;
+    const res = await fetch(`/api/jobs/${deleteJobTarget.id}`, { method: "DELETE" });
+    if (!res.ok) throw new Error("Could not delete this job. Please try again.");
+    setDeleteJobTarget(null);
+    await loadCustomers();
   }
 
   if (loading) {
@@ -426,7 +433,7 @@ export default function CustomersPage() {
                   <button
                     className="dr-btn-danger"
                     style={{ padding: "6px 12px", fontSize: "13px" }}
-                    onClick={() => setDeleteConfirm(customer.id)}
+                    onClick={() => setDeleteCustomerTarget({ id: customer.id, name: getDisplayName(customer) })}
                   >
                     🗑️
                   </button>
@@ -453,7 +460,7 @@ export default function CustomersPage() {
                             showBilling
                             onView={() => setViewJob({ job: segment.job, customerName: getDisplayName(customer) })}
                             onEdit={() => setEditJob({ job: segment.job, customerName: getDisplayName(customer) })}
-                            onDelete={() => void handleDeleteJob(segment.job.id)}
+                            onDelete={() => setDeleteJobTarget({ id: segment.job.id, customerName: getDisplayName(customer), employeeName: segment.job.employeeName })}
                           />
                         ) : (
                           // One billing unit: every job of the group under a
@@ -487,7 +494,7 @@ export default function CustomersPage() {
                                   showBilling={false}
                                   onView={() => setViewJob({ job, customerName: getDisplayName(customer) })}
                                   onEdit={() => setEditJob({ job, customerName: getDisplayName(customer) })}
-                                  onDelete={() => void handleDeleteJob(job.id)}
+                                  onDelete={() => setDeleteJobTarget({ id: job.id, customerName: getDisplayName(customer), employeeName: job.employeeName })}
                                 />
                               ))}
                             </div>
@@ -617,30 +624,29 @@ export default function CustomersPage() {
         />
       )}
 
-      {/* Delete Confirm Modal */}
-      {deleteConfirm !== null && (
-        <div className="modal-overlay">
-          <div className="modal-content slide-in" style={{ maxWidth: "400px" }}>
-            <h2 className="text-xl font-bold mb-3" style={{ color: "var(--danger)" }}>
-              Delete Customer?
-            </h2>
-            <p className="mb-6" style={{ color: "var(--text-secondary)" }}>
-              This will permanently delete this customer and all their jobs. This action cannot be undone.
-            </p>
-            <div className="flex gap-3">
-              <button onClick={() => setDeleteConfirm(null)} className="dr-btn-secondary flex-1" style={{ justifyContent: "center" }}>
-                Cancel
-              </button>
-              <button
-                onClick={() => handleDeleteCustomer(deleteConfirm)}
-                className="dr-btn-danger flex-1"
-                style={{ justifyContent: "center", background: "var(--danger)", color: "white" }}
-              >
-                Delete
-              </button>
-            </div>
-          </div>
-        </div>
+      {deleteCustomerTarget && (
+        <ConfirmationDialog
+          title="Delete customer?"
+          description={
+            <>
+              Permanently delete <strong style={{ color: "var(--text-primary)" }}>{deleteCustomerTarget.name}</strong> and all their jobs? This cannot be undone.
+            </>
+          }
+          onCancel={() => setDeleteCustomerTarget(null)}
+          onConfirm={handleDeleteCustomer}
+        />
+      )}
+      {deleteJobTarget && (
+        <ConfirmationDialog
+          title="Delete job?"
+          description={
+            <>
+              Permanently delete {deleteJobTarget.employeeName}&apos;s job for <strong style={{ color: "var(--text-primary)" }}>{deleteJobTarget.customerName}</strong>? This cannot be undone.
+            </>
+          }
+          onCancel={() => setDeleteJobTarget(null)}
+          onConfirm={handleDeleteJob}
+        />
       )}
     </div>
   );
