@@ -18,10 +18,32 @@ function getDb(): NodePgDatabase {
     if (!databaseUrl) {
       throw new Error("DATABASE_URL is required. Set it in your .env file.");
     }
-    const pool = new Pool({ connectionString: databaseUrl });
+    const pool = new Pool({
+      connectionString: databaseUrl,
+      // Without this a host that drops packets (wrong host, firewall, closed
+      // security group) leaves every query — including the startup bootstrap
+      // in instrumentation.ts — waiting on the OS TCP timeout (~2 min each),
+      // so the server never finishes booting and pages load forever.
+      connectionTimeoutMillis: 5_000,
+    });
+    // Idle clients die when the database restarts; pg emits an 'error' event
+    // for them, and without a listener it takes the whole server process down.
+    pool.on("error", (error) => {
+      console.error("Idle database client error:", error);
+    });
     globalForDb.__drizzleDb = drizzle(pool);
   }
   return globalForDb.__drizzleDb;
+}
+
+// One bounded connectivity check so callers can fail once, fast, instead of
+// stacking the connection timeout for every query against a dead host.
+// Resolves true when the database answered; false when DATABASE_URL is not
+// configured; throws within ~5s when it is configured but unreachable.
+export async function pingDatabase(): Promise<boolean> {
+  if (!process.env.DATABASE_URL) return false;
+  await getDb().execute(sql`SELECT 1`);
+  return true;
 }
 
 // Proxy so that `db.select()...` works without an explicit getDb() call
