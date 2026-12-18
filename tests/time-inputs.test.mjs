@@ -20,6 +20,15 @@ for (const component of ["AddJobModal", "CalendarAddJobModal", "EditJobModal"]) 
   });
 }
 
+test("new calendar jobs can be left unscheduled and appear in the unscheduled list", () => {
+  const modal = readFileSync(new URL("../src/components/CalendarAddJobModal.tsx", import.meta.url), "utf8");
+  const route = readFileSync(new URL("../src/app/api/calendar/route.ts", import.meta.url), "utf8");
+  assert.match(modal, /useState\(""\)/, "scheduled date starts empty");
+  assert.match(modal, /Scheduled Date[\s\S]*?\(optional\)/, "date is labeled optional");
+  assert.match(modal, /scheduledDate: scheduledDate \|\| null/, "empty date is submitted as null");
+  assert.match(route, /scheduledDate: scheduledDate \|\| null/, "API persists an empty date as null");
+});
+
 test("TimeSelect only offers 00/15/30/45 minutes", () => {
   assert.deepEqual([...QUARTER_HOUR_MINUTES], ["00", "15", "30", "45"]);
   assert.deepEqual(minuteOptions(), ["00", "15", "30", "45"]);

@@ -12,17 +12,14 @@ export interface CustomerOption {
 }
 
 interface CalendarAddJobModalProps {
-  /** Pre-selected day in YYYY-MM-DD format */
-  date: string;
   /** Existing customers for name autocomplete + phone autofill */
   customerOptions: CustomerOption[];
   onClose: () => void;
-  /** Called with the date the job was saved for, so the calendar can jump to it */
-  onSuccess: (savedDate: string) => void;
+  /** Called with the selected date, or null when the job is left unscheduled */
+  onSuccess: (savedDate: string | null) => void;
 }
 
 export default function CalendarAddJobModal({
-  date,
   customerOptions,
   onClose,
   onSuccess,
@@ -30,7 +27,7 @@ export default function CalendarAddJobModal({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  const [scheduledDate, setScheduledDate] = useState(date);
+  const [scheduledDate, setScheduledDate] = useState("");
   const [scheduledTime, setScheduledTime] = useState("");
   const [scheduledEndTime, setScheduledEndTime] = useState("");
 
@@ -127,7 +124,7 @@ export default function CalendarAddJobModal({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          scheduledDate,
+          scheduledDate: scheduledDate || null,
           scheduledTime: scheduledTime || undefined,
           scheduledEndTime: scheduledEndTime || undefined,
           customerName: customerName.trim(),
@@ -142,7 +139,7 @@ export default function CalendarAddJobModal({
       if (!res.ok) {
         setError(data.error || "Failed to schedule job.");
       } else {
-        onSuccess(scheduledDate);
+        onSuccess(scheduledDate || null);
         onClose();
       }
     } catch {
@@ -166,8 +163,11 @@ export default function CalendarAddJobModal({
               ➕ Add New Job
             </h2>
             <p className="text-sm mt-1" style={{ color: "var(--text-muted)" }}>
-              Schedule work for{" "}
-              <span style={{ color: "var(--text-primary)" }}>{scheduledDate}</span>
+              {scheduledDate ? (
+                <>Schedule work for <span style={{ color: "var(--text-primary)" }}>{scheduledDate}</span></>
+              ) : (
+                "Leave the date blank to add this to Unscheduled Jobs."
+              )}
             </p>
           </div>
           <button
@@ -191,14 +191,19 @@ export default function CalendarAddJobModal({
         <form onSubmit={handleSubmit} className="space-y-5">
           {/* Scheduled date + start/end time */}
           <div>
-            <label className="dr-label">Scheduled Date *</label>
+            <label className="dr-label">
+              Scheduled Date{" "}
+              <span style={{ color: "var(--text-muted)", fontWeight: 400 }}>(optional)</span>
+            </label>
             <input
               className="dr-input"
               type="date"
               value={scheduledDate}
               onChange={(e) => setScheduledDate(e.target.value)}
-              required
             />
+            <p className="text-xs mt-1" style={{ color: "var(--text-muted)" }}>
+              Leave blank to add this job to Unscheduled Jobs.
+            </p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-3">
               <div>
                 <label className="dr-label">

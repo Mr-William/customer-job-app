@@ -5,6 +5,7 @@ import CalendarAddJobModal, {
   CustomerOption,
 } from "@/components/CalendarAddJobModal";
 import EditJobModal from "@/components/EditJobModal";
+import ConfirmationDialog from "@/components/ConfirmationDialog";
 import PhoneLink from "@/components/PhoneLink";
 import AddressLink from "@/components/AddressLink";
 import { getDisplayName } from "@/lib/customerName";
@@ -316,6 +317,7 @@ function CalendarInner() {
   const [syncLoading, setSyncLoading] = useState(false);
   const [syncError, setSyncError] = useState("");
   const [syncCopied, setSyncCopied] = useState(false);
+  const [confirmSyncReset, setConfirmSyncReset] = useState(false);
   const feedUrlInputRef = useRef<HTMLInputElement>(null);
   const [toast, setToast] = useState("");
   const [toastKind, setToastKind] = useState<"success" | "error">("success");
@@ -390,6 +392,8 @@ function CalendarInner() {
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
       if (e.key !== "Escape") return;
+      // The confirmation dialog handles Escape before its underlying modal.
+      if (confirmDeleteId !== null || confirmSyncReset) return;
       if (syncModalOpen) setSyncModalOpen(false);
       else if (editJob) setEditJob(null);
       else if (showAddForm) setShowAddForm(false);
@@ -398,7 +402,7 @@ function CalendarInner() {
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [syncModalOpen, editJob, showAddForm, detailJob, dayPopupOpen]);
+  }, [syncModalOpen, editJob, showAddForm, detailJob, dayPopupOpen, confirmDeleteId, confirmSyncReset]);
 
   async function openCalendarSync() {
     setSyncModalOpen(true);
@@ -421,14 +425,7 @@ function CalendarInner() {
   }
 
   async function resetCalendarSync() {
-    if (
-      !window.confirm(
-        "Reset this calendar link? Your existing device subscription will stop updating. You will need to add the new link to keep syncing."
-      )
-    ) {
-      return;
-    }
-
+    setConfirmSyncReset(false);
     setSyncLoading(true);
     setSyncError("");
     setSyncFeedUrl("");
@@ -647,8 +644,15 @@ function CalendarInner() {
     }
   }
 
-  // After saving a job, jump the calendar to that date and refresh
-  function handleAddSuccess(savedDate: string) {
+  // After saving a job, jump to its date, or refresh the unscheduled tray.
+  function handleAddSuccess(savedDate: string | null) {
+    if (!savedDate) {
+      refresh();
+      setTrayOpen(true);
+      showToast("✓ Job added to Unscheduled Jobs.");
+      return;
+    }
+
     const d = parseKey(savedDate);
     const sameMonth = d.getFullYear() === viewYear && d.getMonth() === viewMonth;
     setViewYear(d.getFullYear());
@@ -661,7 +665,8 @@ function CalendarInner() {
   }
 
   async function handleDeleteJob(jobId: number) {
-    await fetch(`/api/jobs/${jobId}`, { method: "DELETE" });
+    const response = await fetch(`/api/jobs/${jobId}`, { method: "DELETE" });
+    if (!response.ok) throw new Error("Could not delete this job. Please try again.");
     setConfirmDeleteId(null);
     setDetailJob(null);
     refresh();
@@ -1672,50 +1677,7 @@ function CalendarInner() {
               </button>
             </div>
 
-            {confirmDeleteId === detailJob.id ? (
-              <div
-                className="rounded-lg p-4 mb-4"
-                style={{
-                  background: "rgba(239,68,68,0.08)",
-                  border: "1px solid rgba(239,68,68,0.3)",
-                }}
-              >
-                <p
-                  className="text-sm font-semibold mb-3"
-                  style={{ color: "var(--danger)" }}
-                >
-                  Delete this job? This cannot be undone.
-                </p>
-                <div className="flex gap-3">
-                  <button
-                    onClick={() => setConfirmDeleteId(null)}
-                    className="dr-btn-secondary flex-1"
-                    style={{ justifyContent: "center" }}
-                  >
-                    Keep
-                  </button>
-                  <button
-                    onClick={() => handleDeleteJob(detailJob.id)}
-                    className="flex-1"
-                    style={{
-                      justifyContent: "center",
-                      background: "var(--danger)",
-                      color: "white",
-                      border: "none",
-                      borderRadius: "6px",
-                      padding: "10px 20px",
-                      fontSize: "14px",
-                      fontWeight: 600,
-                      cursor: "pointer",
-                    }}
-                  >
-                    Delete
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <>
-                <div
+            <div
                   className="rounded-lg p-4 mb-4 space-y-2"
                   style={{
                     background: "var(--bg-tertiary)",
@@ -1890,16 +1852,25 @@ function CalendarInner() {
                     </button>
                   )}
                 </div>
-              </>
-            )}
           </div>
         </div>
+      )}
+      {confirmDeleteId !== null && detailJob?.id === confirmDeleteId && (
+        <ConfirmationDialog
+          title="Delete job?"
+          description={
+            <>
+              Permanently delete {detailJob.employeeName}&apos;s job for <strong style={{ color: "var(--text-primary)" }}>{getDisplayName(detailJob.customer)}</strong>? This cannot be undone.
+            </>
+          }
+          onCancel={() => setConfirmDeleteId(null)}
+          onConfirm={() => handleDeleteJob(detailJob.id)}
+        />
       )}
 
       {/* ── Add job form ── */}
       {showAddForm && (
         <CalendarAddJobModal
-          date={selectedDate}
           customerOptions={customerOptions}
           onClose={() => setShowAddForm(false)}
           onSuccess={handleAddSuccess}
@@ -2091,7 +2062,7 @@ function CalendarInner() {
                   <button
                     type="button"
                     className="dr-btn-secondary"
-                    onClick={() => void resetCalendarSync()}
+                    onClick={() => setConfirmSyncReset(true)}
                     disabled={syncLoading}
                     style={{ padding: "7px 10px", fontSize: "12px", flexShrink: 0 }}
                   >
@@ -2108,6 +2079,15 @@ function CalendarInner() {
             )}
           </section>
         </div>
+      )}
+      {confirmSyncReset && (
+        <ConfirmationDialog
+          title="Reset calendar link?"
+          description="Your existing device subscription will stop updating. You will need to add the new link to keep syncing."
+          confirmLabel="Reset link"
+          onCancel={() => setConfirmSyncReset(false)}
+          onConfirm={resetCalendarSync}
+        />
       )}
     </div>
   );
