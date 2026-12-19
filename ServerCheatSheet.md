@@ -161,6 +161,52 @@ Photon and set `ADDRESS_GEOCODER_URL` in `.env`, then `pm2 restart jobtracker`.
 
 ---
 
+## 13. Dev app (`jobtracker-dev`) is errored / logins bounce
+
+**Symptom:** `pm2 status` shows `jobtracker-dev` as `errored` with the restart
+counter climbing, while prod `jobtracker` stays online. Sometimes the site still
+answers — an orphaned process is serving **old code**.
+
+**Cause:** `pm2 start npm -- run dev` doesn't forward signals down
+`npm → next → next-server`. `pm2 restart` kills only the npm process; the real
+`next-server` child survives as an orphan holding the port **and** the
+per-directory dev lock, so every new instance exits with
+`Another next dev server is already running` — hence the restart loop.
+
+**Confirm:**
+
+```bash
+pm2 logs jobtracker-dev --lines 40 --nostream   # expect the "Another next dev server" message
+```
+
+**Recover (kill the orphan, then start clean):**
+
+```bash
+pm2 stop jobtracker-dev
+ss -tlnp | grep -E ':3000|:3001'   # 3000 = prod. The OTHER port's PID is the orphan.
+kill <orphan-pid>                   # NOT the 3000 one — that's production
+pm2 start jobtracker-dev
+pm2 status                          # online, restarts must stop climbing
+pm2 save
+```
+
+**Prevent it from coming back** — point PM2 at the wrapper script instead of
+npm (it kills a same-project orphan before starting and execs Next directly so
+restarts shut the whole tree down; it refuses to touch other projects' ports):
+
+```bash
+pm2 delete jobtracker-dev
+pm2 start scripts/pm2-dev.sh --name jobtracker-dev -- 3001   # your dev port
+pm2 save
+# after editing .env: pm2 restart jobtracker-dev --update-env
+```
+
+If logins still bounce to `/login` after this, check `pm2 logs` for
+`[auth] Rejected session token: invalid signature` — that means the cookie was
+signed with a different `JWT_SECRET`; set `JWT_SECRET` in the dev `.env` too.
+
+---
+
 ### The three questions to ask every few weeks
 
 1. `pm2 list` + `curl -sI https://yourdomain.com` — is it healthy?
