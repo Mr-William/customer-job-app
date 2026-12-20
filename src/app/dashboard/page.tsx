@@ -68,7 +68,7 @@ export default function DashboardHome() {
     <div className="max-w-5xl mx-auto">
       <div className="mb-8">
         <h1 className="text-2xl font-bold mb-1" style={{ color: "var(--text-primary)" }}>
-          Welcome back 👋
+          Welcome back
         </h1>
         <p style={{ color: "var(--text-muted)" }}>
           Here&apos;s a quick overview of your operations.
