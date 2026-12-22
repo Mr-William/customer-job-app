@@ -8,7 +8,11 @@ import AddressLink from "@/components/AddressLink";
 import ScheduledLine from "@/components/ScheduledLine";
 import AddressAutocomplete from "@/components/AddressAutocomplete";
 import CustomerNameSearch from "@/components/CustomerNameSearch";
+import GroupBillingSelect from "@/components/GroupBillingSelect";
+import GroupBillBadge from "@/components/GroupBillBadge";
+import ConfirmationDialog from "@/components/ConfirmationDialog";
 import { getDisplayName } from "@/lib/customerName";
+import { customerBillStatus, partitionJobSegments, type BillingGroup } from "@/lib/jobGroups";
 
 interface Job {
   id: number;
@@ -23,6 +27,7 @@ interface Job {
   billPaid: boolean;
   additionalDetails: string | null;
   createdAt: string;
+  groupId?: number | null;
   scheduledDate?: string | null;
   scheduledTime?: string | null;
   scheduledEndTime?: string | null;
@@ -38,6 +43,7 @@ interface Customer {
   jobAddress: string;
   createdAt: string;
   jobs: Job[];
+  jobGroups?: BillingGroup[];
 }
 
 type SortField = "name" | "phone" | "jobs" | "date";
@@ -50,10 +56,10 @@ function getJobStatus(jobs: Job[]) {
   return "Pending";
 }
 
-function getBillStatus(jobs: Job[]) {
-  if (jobs.some((j) => j.billPaid)) return "Paid";
-  if (jobs.some((j) => j.billSent)) return "Sent";
-  return "None";
+// Customer-level billing: grouped jobs count once through their group.
+function getBillStatus(customer: Customer) {
+  const status = customerBillStatus(customer.jobs, customer.jobGroups || []);
+  return status === "paid" ? "Paid" : status === "sent" ? "Sent" : "None";
 }
 
 export default function SearchPage() {
@@ -76,6 +82,7 @@ export default function SearchPage() {
   const [editJob, setEditJob] = useState<{ job: Job; customerName: string } | null>(null);
   const [viewJob, setViewJob] = useState<{ job: Job; customerName: string } | null>(null);
   const [addJobCustomer, setAddJobCustomer] = useState<Customer | null>(null);
+  const [deleteJobTarget, setDeleteJobTarget] = useState<{ id: number; customerName: string; employeeName: string } | null>(null);
 
   // Edit customer inline
   const [editCustomerId, setEditCustomerId] = useState<number | null>(null);
@@ -213,9 +220,12 @@ export default function SearchPage() {
     }
   }
 
-  async function handleDeleteJob(jobId: number) {
-    await fetch(`/api/jobs/${jobId}`, { method: "DELETE" });
-    doSearch();
+  async function handleDeleteJob() {
+    if (!deleteJobTarget) return;
+    const res = await fetch(`/api/jobs/${deleteJobTarget.id}`, { method: "DELETE" });
+    if (!res.ok) throw new Error("Could not delete this job. Please try again.");
+    setDeleteJobTarget(null);
+    await doSearch();
   }
 
   return (
@@ -380,7 +390,7 @@ export default function SearchPage() {
                               getJobStatus(customer.jobs) !== "Additional" && (
                                 <span className="badge-blue">+ Additional work recommended</span>
                               )}
-                            <BillPill bill={getBillStatus(customer.jobs)} />
+                            <BillPill bill={getBillStatus(customer)} />
                           </div>
                           <div className="text-sm space-y-1" style={{ color: "var(--text-secondary)" }}>
                             <div>📞 <PhoneLink phone={customer.phone} />{customer.email && <span className="ml-4">✉️ {customer.email}</span>}</div>
@@ -410,43 +420,55 @@ export default function SearchPage() {
                             <p className="text-sm" style={{ color: "var(--text-muted)" }}>No jobs recorded.</p>
                           ) : (
                             <div className="space-y-3">
-                              {customer.jobs.map((job) => (
-                                <div key={job.id} className="rounded-lg p-4" role="button" tabIndex={0}
-                                  onClick={() => setViewJob({ job, customerName: getDisplayName(customer) })}
-                                  onKeyDown={e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setViewJob({ job, customerName: getDisplayName(customer) }); } }}
-                                  style={{ background: "var(--bg-tertiary)", border: "1px solid var(--border-color)", cursor: "pointer" }}>
-                                  <div className="flex items-start justify-between gap-2 flex-wrap">
-                                    <div className="flex-1 min-w-0">
-                                      <div className="flex items-center gap-2 flex-wrap mb-1">
-                                        <span className="font-medium text-sm" style={{ color: "var(--text-primary)" }}>
-                                          👷 {job.employeeName}
+                              {partitionJobSegments(customer.jobs, customer.jobGroups || []).map((segment) =>
+                                segment.kind === "job" ? (
+                                  <JobRow
+                                    key={segment.job.id}
+                                    job={segment.job}
+                                    showBilling
+                                    onView={() => setViewJob({ job: segment.job, customerName: getDisplayName(customer) })}
+                                    onEdit={() => setEditJob({ job: segment.job, customerName: getDisplayName(customer) })}
+                                    onDelete={() => setDeleteJobTarget({ id: segment.job.id, customerName: getDisplayName(customer), employeeName: segment.job.employeeName })}
+                                  />
+                                ) : (
+                                  // One billing unit: every job of the group
+                                  // under a single card with one bill status.
+                                  <div
+                                    key={`group-${segment.group.id}`}
+                                    className="rounded-lg p-4 fade-in"
+                                    style={{
+                                      background: "rgba(139,92,246,0.04)",
+                                      border: "1px dashed rgba(139,92,246,0.5)",
+                                    }}
+                                  >
+                                    <div className="flex items-center justify-between gap-3 flex-wrap mb-3">
+                                      <div className="flex items-center gap-2 flex-wrap">
+                                        <span className="font-semibold text-sm" style={{ color: "#8b5cf6" }}>
+                                          📦 Billed as one
                                         </span>
-                                        <span className="text-xs" style={{ color: "var(--text-muted)" }}>⏱ {job.totalHoursWorked}h</span>
-                                        <JobStatusBadge job={job} />
-                                        <BillingBadge job={job} />
+                                        <span className="text-xs" style={{ color: "var(--text-muted)" }}>
+                                          {segment.jobs.length} job{segment.jobs.length !== 1 ? "s" : ""} ·{" "}
+                                          {segment.jobs.reduce((sum, j) => sum + (Number(j.totalHoursWorked) || 0), 0)}h total
+                                        </span>
+                                        <GroupBillBadge group={segment.group} />
                                       </div>
-                                      <ScheduledLine
-                                        date={job.scheduledDate}
-                                        start={job.scheduledTime}
-                                        end={job.scheduledEndTime}
-                                      />
-                                      <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
-                                        <strong>Work:</strong> {job.workCompleted}
-                                      </p>
+                                      <GroupBillingSelect group={segment.group} onSaved={doSearch} compact />
                                     </div>
-                                    <div className="flex gap-2">
-                                      <button className="dr-btn-secondary" style={{ padding: "4px 10px", fontSize: "12px" }}
-                                        onClick={(e) => { e.stopPropagation(); setEditJob({ job, customerName: getDisplayName(customer) }); }}>
-                                        ✏️ Edit
-                                      </button>
-                                      <button className="dr-btn-danger" style={{ padding: "4px 10px", fontSize: "12px" }}
-                                        onClick={(e) => { e.stopPropagation(); void handleDeleteJob(job.id); }}>
-                                        🗑️
-                                      </button>
+                                    <div className="space-y-3">
+                                      {segment.jobs.map((job) => (
+                                        <JobRow
+                                          key={job.id}
+                                          job={job}
+                                          showBilling={false}
+                                          onView={() => setViewJob({ job, customerName: getDisplayName(customer) })}
+                                          onEdit={() => setEditJob({ job, customerName: getDisplayName(customer) })}
+                                          onDelete={() => setDeleteJobTarget({ id: job.id, customerName: getDisplayName(customer), employeeName: job.employeeName })}
+                                        />
+                                      ))}
                                     </div>
                                   </div>
-                                </div>
-                              ))}
+                                )
+                              )}
                             </div>
                           )}
                         </div>
@@ -469,6 +491,18 @@ export default function SearchPage() {
         <AddJobModal customerId={addJobCustomer.id}
           customerName={getDisplayName(addJobCustomer)}
           onClose={() => setAddJobCustomer(null)} onSuccess={doSearch} />
+      )}
+      {deleteJobTarget && (
+        <ConfirmationDialog
+          title="Delete job?"
+          description={
+            <>
+              Permanently delete {deleteJobTarget.employeeName}&apos;s job for <strong style={{ color: "var(--text-primary)" }}>{deleteJobTarget.customerName}</strong>? This cannot be undone.
+            </>
+          }
+          onCancel={() => setDeleteJobTarget(null)}
+          onConfirm={handleDeleteJob}
+        />
       )}
     </div>
   );
@@ -498,6 +532,86 @@ function BillingBadge({ job }: { job: Job }) {
   if (job.billPaid) return <span className="badge-success">💰 Paid</span>;
   if (job.billSent) return <span className="badge-warning">📄 Sent</span>;
   return <span className="badge-danger">⚠ No Bill</span>;
+}
+
+function JobRow({
+  job,
+  showBilling,
+  onView,
+  onEdit,
+  onDelete,
+}: {
+  job: Job;
+  /** Standalone jobs show their own billing badge; grouped jobs are billed
+   *  once on the group card instead. */
+  showBilling: boolean;
+  onView: () => void;
+  onEdit: () => void;
+  onDelete: () => void;
+}) {
+  return (
+    <div
+      key={job.id}
+      className="rounded-lg p-4"
+      role="button"
+      tabIndex={0}
+      onClick={onView}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          onView();
+        }
+      }}
+      style={{ background: "var(--bg-tertiary)", border: "1px solid var(--border-color)", cursor: "pointer" }}
+    >
+      <div className="flex items-start justify-between gap-2 flex-wrap">
+        <div className="flex-1 min-w-0">
+          <div className="flex items-center gap-2 flex-wrap mb-1">
+            <span className="font-medium text-sm" style={{ color: "var(--text-primary)" }}>
+              👷 {job.employeeName}
+            </span>
+            <span className="text-xs" style={{ color: "var(--text-muted)" }}>⏱ {job.totalHoursWorked}h</span>
+            <JobStatusBadge job={job} />
+            {showBilling ? (
+              <BillingBadge job={job} />
+            ) : (
+              <span className="badge-blue">📦 Grouped</span>
+            )}
+          </div>
+          <ScheduledLine
+            date={job.scheduledDate}
+            start={job.scheduledTime}
+            end={job.scheduledEndTime}
+          />
+          <p className="text-xs" style={{ color: "var(--text-secondary)" }}>
+            <strong>Work:</strong> {job.workCompleted}
+          </p>
+        </div>
+        <div className="flex gap-2">
+          <button
+            className="dr-btn-secondary"
+            style={{ padding: "4px 10px", fontSize: "12px" }}
+            onClick={(e) => {
+              e.stopPropagation();
+              onEdit();
+            }}
+          >
+            ✏️ Edit
+          </button>
+          <button
+            className="dr-btn-danger"
+            style={{ padding: "4px 10px", fontSize: "12px" }}
+            onClick={(e) => {
+              e.stopPropagation();
+              onDelete();
+            }}
+          >
+            🗑️
+          </button>
+        </div>
+      </div>
+    </div>
+  );
 }
 
 function StatusPill({ status }: { status: string }) {

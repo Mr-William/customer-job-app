@@ -18,10 +18,32 @@ function getDb(): NodePgDatabase {
     if (!databaseUrl) {
       throw new Error("DATABASE_URL is required. Set it in your .env file.");
     }
-    const pool = new Pool({ connectionString: databaseUrl });
+    const pool = new Pool({
+      connectionString: databaseUrl,
+      // Without this a host that drops packets (wrong host, firewall, closed
+      // security group) leaves every query — including the startup bootstrap
+      // in instrumentation.ts — waiting on the OS TCP timeout (~2 min each),
+      // so the server never finishes booting and pages load forever.
+      connectionTimeoutMillis: 5_000,
+    });
+    // Idle clients die when the database restarts; pg emits an 'error' event
+    // for them, and without a listener it takes the whole server process down.
+    pool.on("error", (error) => {
+      console.error("Idle database client error:", error);
+    });
     globalForDb.__drizzleDb = drizzle(pool);
   }
   return globalForDb.__drizzleDb;
+}
+
+// One bounded connectivity check so callers can fail once, fast, instead of
+// stacking the connection timeout for every query against a dead host.
+// Resolves true when the database answered; false when DATABASE_URL is not
+// configured; throws within ~5s when it is configured but unreachable.
+export async function pingDatabase(): Promise<boolean> {
+  if (!process.env.DATABASE_URL) return false;
+  await getDb().execute(sql`SELECT 1`);
+  return true;
 }
 
 // Proxy so that `db.select()...` works without an explicit getDb() call
@@ -49,6 +71,35 @@ export async function ensureCalendarColumns() {
   } catch (error) {
     console.error("Failed to ensure calendar columns:", error);
   }
+}
+
+// Job grouping (billing): job_groups table + jobs.group_id. Idempotent like
+// the calendar columns above, applied at startup and on-demand by routes.
+let jobGroupColumnsReady: Promise<void> | null = null;
+export function ensureJobGroupColumns(): Promise<void> {
+  if (!process.env.DATABASE_URL) return Promise.resolve(); // dev without DB — callers handle it
+  if (!jobGroupColumnsReady) {
+    jobGroupColumnsReady = (async () => {
+      await getDb().execute(
+        sql`CREATE TABLE IF NOT EXISTS "job_groups" (
+          "id" SERIAL PRIMARY KEY,
+          "customer_id" INTEGER NOT NULL REFERENCES "customers"("id") ON DELETE CASCADE,
+          "label" VARCHAR(200),
+          "bill_sent" BOOLEAN NOT NULL DEFAULT FALSE,
+          "bill_paid" BOOLEAN NOT NULL DEFAULT FALSE,
+          "created_at" TIMESTAMP NOT NULL DEFAULT NOW(),
+          "updated_at" TIMESTAMP NOT NULL DEFAULT NOW()
+        )`
+      );
+      await getDb().execute(
+        sql`ALTER TABLE "jobs" ADD COLUMN IF NOT EXISTS "group_id" INTEGER REFERENCES "job_groups"("id") ON DELETE SET NULL`
+      );
+    })().catch((error) => {
+      console.error("Failed to ensure job group columns:", error);
+      jobGroupColumnsReady = null; // allow a retry on the next call
+    });
+  }
+  return jobGroupColumnsReady;
 }
 
 // Calendar feeds are account-specific, so their bearer token is stored on users.

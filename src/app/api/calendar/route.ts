@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { db, ensureCalendarColumns } from "@/db";
+import { db, ensureCalendarColumns, ensureJobGroupColumns } from "@/db";
 import { customers, jobs } from "@/db/schema";
 import { eq, and, gte, lte, isNull, desc, count } from "drizzle-orm";
 import { getSession } from "@/lib/auth";
@@ -51,6 +51,7 @@ export async function GET(req: NextRequest) {
 
   // Self-heal: make sure the schedule columns exist (no migrations folder in this project)
   await ensureCalendarColumns();
+  await ensureJobGroupColumns();
 
   const { searchParams } = new URL(req.url);
   const upcomingParam = searchParams.get("upcoming");
@@ -141,8 +142,8 @@ export async function GET(req: NextRequest) {
   }
 }
 
-// POST /api/calendar — schedule a new job from the calendar page.
-// Body: { scheduledDate, scheduledTime?, scheduledEndTime?, customerName, phone?, jobAddress?, workDetails, employeeName? }
+// POST /api/calendar — create a new job from the calendar page.
+// Body: { scheduledDate?, scheduledTime?, scheduledEndTime?, customerName, phone?, jobAddress?, workDetails, employeeName? }
 // Finds an existing customer by name (case-insensitive) or creates one.
 // Total Hours Worked is derived automatically from the start/end times when
 // both are set (e.g. 9:00–11:30 is saved as 2.5 hours).
@@ -151,14 +152,15 @@ export async function POST(req: NextRequest) {
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   await ensureCalendarColumns();
+  await ensureJobGroupColumns();
 
   try {
     const body = await req.json();
     const { scheduledDate, scheduledTime, scheduledEndTime, customerName, phone, jobAddress, workDetails, employeeName } = body;
 
-    if (!scheduledDate || !DATE_RE.test(scheduledDate)) {
+    if (scheduledDate && !DATE_RE.test(scheduledDate)) {
       return NextResponse.json(
-        { error: "A valid scheduled date (YYYY-MM-DD) is required." },
+        { error: "Invalid scheduled date." },
         { status: 400 }
       );
     }
@@ -234,7 +236,7 @@ export async function POST(req: NextRequest) {
         billSent: false,
         billPaid: false,
         additionalDetails: null,
-        scheduledDate,
+        scheduledDate: scheduledDate || null,
         scheduledTime: scheduledTime || null,
         scheduledEndTime: scheduledEndTime || null,
       })

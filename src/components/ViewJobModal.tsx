@@ -17,10 +17,46 @@ type Job = {
   billSent: boolean;
   billPaid: boolean;
   additionalDetails: string | null;
+  groupId?: number | null;
   scheduledDate?: string | null;
   scheduledTime?: string | null;
   scheduledEndTime?: string | null;
 };
+
+// Billing line for a grouped job: the group is the single billing unit, so
+// its shared status (and size) is fetched here.
+function GroupBillingLine({ groupId }: { groupId: number }) {
+  const [info, setInfo] = useState<{
+    billSent: boolean;
+    billPaid: boolean;
+    memberCount: number;
+  } | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    fetch(`/api/job-groups/${groupId}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!cancelled && data?.group) {
+          setInfo({
+            billSent: !!data.group.billSent,
+            billPaid: !!data.group.billPaid,
+            memberCount: data.memberCount ?? 0,
+          });
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [groupId]);
+
+  return (
+    <p>
+      📦 Billed with group{info ? ` (${info.memberCount} jobs)` : "…"} —{" "}
+      {info?.billPaid ? "Paid" : info?.billSent ? "Bill sent" : "Not billed yet"}
+    </p>
+  );
+}
 
 export default function ViewJobModal({ job, customerName, onClose }: { job: Job; customerName: string; onClose: () => void }) {
   const [photos, setPhotos] = useState<JobPhoto[]>([]);
@@ -99,7 +135,14 @@ export default function ViewJobModal({ job, customerName, onClose }: { job: Job;
               </div>
             </section>
           </div>
-          <section><label className="dr-label">Billing</label><p>{job.billPaid ? "Paid" : job.billSent ? "Bill sent" : "—"}</p></section>
+          <section>
+            <label className="dr-label">Billing</label>
+            {job.groupId ? (
+              <GroupBillingLine groupId={job.groupId} />
+            ) : (
+              <p>{job.billPaid ? "Paid" : job.billSent ? "Bill sent" : "—"}</p>
+            )}
+          </section>
           <section><label className="dr-label">Schedule</label><ScheduledLine date={job.scheduledDate} start={job.scheduledTime} end={job.scheduledEndTime} /></section>
           <section><label className="dr-label">Additional Details</label><p style={{ whiteSpace: "pre-wrap" }}>{job.additionalDetails || "—"}</p></section>
 

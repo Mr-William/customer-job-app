@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { deleteJobPhoto, updateJobPhoto, type JobPhoto } from "@/lib/jobPhotos";
+import ConfirmationDialog from "@/components/ConfirmationDialog";
 
 interface JobPhotoGalleryProps {
   jobId: number;
@@ -16,6 +17,7 @@ export default function JobPhotoGallery({ jobId, photos, onPhotosChange, onClose
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [busy, setBusy] = useState<"save" | "delete" | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [error, setError] = useState("");
   const active = photos.find(photo => photo.id === activeId) || null;
 
@@ -51,21 +53,25 @@ export default function JobPhotoGallery({ jobId, photos, onPhotosChange, onClose
   }
 
   async function removePhoto() {
-    if (!active || !window.confirm("Delete this photo permanently? This cannot be undone.")) return;
+    if (!active) return;
     setBusy("delete");
     setError("");
     try {
       await deleteJobPhoto(jobId, active.id);
       onPhotosChange(photos.filter(photo => photo.id !== active.id));
+      setConfirmDelete(false);
       backToGrid();
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Could not delete photo.");
+      const message = caught instanceof Error ? caught.message : "Could not delete photo.";
+      setError(message);
+      throw new Error(message);
     } finally {
       setBusy(null);
     }
   }
 
   return (
+    <>
     <div className="modal-overlay" style={{ zIndex: 120 }} onClick={event => {
       if (event.target === event.currentTarget && !busy) onClose();
     }}>
@@ -117,8 +123,8 @@ export default function JobPhotoGallery({ jobId, photos, onPhotosChange, onClose
                   <p style={{ color: "var(--text-muted)" }}>No title or description.</p>}
                 <div className="flex flex-wrap gap-2 mt-4">
                   <button type="button" className="dr-btn-secondary" onClick={() => setEditing(true)} disabled={!!busy}>Edit Details</button>
-                  <button type="button" className="dr-btn-secondary" onClick={() => void removePhoto()} disabled={!!busy}
-                    style={{ color: "var(--danger, #ef4444)" }}>{busy === "delete" ? "Deleting…" : "Delete Photo"}</button>
+                  <button type="button" className="dr-btn-secondary" onClick={() => setConfirmDelete(true)} disabled={!!busy}
+                    style={{ color: "var(--danger, #ef4444)" }}>Delete Photo</button>
                 </div>
               </div>
             )}
@@ -141,5 +147,14 @@ export default function JobPhotoGallery({ jobId, photos, onPhotosChange, onClose
         )}
       </div>
     </div>
+      {confirmDelete && active && (
+        <ConfirmationDialog
+          title="Delete photo?"
+          description="Delete this photo permanently? This cannot be undone."
+          onCancel={() => setConfirmDelete(false)}
+          onConfirm={removePhoto}
+        />
+      )}
+    </>
   );
 }

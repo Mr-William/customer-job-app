@@ -34,21 +34,51 @@ export default function DashboardLayout({
   const pathname = usePathname();
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+  const [sessionError, setSessionError] = useState(false);
+  const [sessionCheck, setSessionCheck] = useState(0);
   const [mobileOpen, setMobileOpen] = useState(false);
 
+  // Only a definitive 401 means "not signed in". Timeouts, 5xx responses and
+  // non-JSON error pages (proxy, restarting server) used to fall through to
+  // the same redirect, which looked exactly like a failed login.
   useEffect(() => {
-    fetch("/api/auth/me")
-      .then((r) => r.json())
-      .then((data) => {
-        if (!data.user) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 15_000);
+    let cancelled = false;
+
+    fetch("/api/auth/me", { signal: controller.signal })
+      .then(async (res) => {
+        let body: { user?: User } | null = null;
+        try {
+          body = await res.json();
+        } catch {
+          body = null; // HTML error page from the server or a proxy
+        }
+        if (cancelled) return;
+        if (res.ok && body?.user) {
+          setUser(body.user);
+          setSessionError(false);
+          setLoading(false);
+        } else if (res.status === 401) {
           router.replace("/login");
         } else {
-          setUser(data.user);
-          setLoading(false);
+          throw new Error(`Session check failed with HTTP ${res.status}`);
         }
       })
-      .catch(() => router.replace("/login"));
-  }, [router]);
+      .catch((err) => {
+        if (cancelled) return;
+        console.error("Session check failed:", err);
+        setSessionError(true);
+        setLoading(false);
+      })
+      .finally(() => clearTimeout(timer));
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [router, sessionCheck]);
 
   async function handleLogout() {
     await fetch("/api/auth/logout", { method: "POST" });
@@ -70,6 +100,37 @@ export default function DashboardLayout({
             }}
           />
           <p style={{ color: "var(--text-muted)" }}>Loading...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (sessionError) {
+    return (
+      <div
+        className="min-h-screen flex items-center justify-center px-4"
+        style={{ background: "var(--bg-primary)" }}
+      >
+        <div className="text-center max-w-sm">
+          <div className="text-3xl mb-3">📡</div>
+          <p className="font-semibold" style={{ color: "var(--text-primary)" }}>
+            Couldn&apos;t verify your session
+          </p>
+          <p className="text-sm mt-1" style={{ color: "var(--text-muted)" }}>
+            The server didn&apos;t respond. It may still be starting up, or it
+            restarted just now.
+          </p>
+          <button
+            onClick={() => {
+              setLoading(true);
+              setSessionError(false);
+              setSessionCheck((n) => n + 1);
+            }}
+            className="mt-4 px-4 py-2 rounded-lg font-medium"
+            style={{ background: "var(--accent-orange)", color: "#fff" }}
+          >
+            Try again
+          </button>
         </div>
       </div>
     );

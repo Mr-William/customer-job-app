@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
-import { db } from "@/db";
+import { db, ensureJobGroupColumns } from "@/db";
 import { jobs } from "@/db/schema";
+import { ensureGroupForTarget, syncGroupCompletionStatus } from "@/db/jobGroups";
 import { getSession } from "@/lib/auth";
 
 const DATE_RE = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
@@ -9,6 +10,8 @@ const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/;
 export async function POST(req: NextRequest) {
   const session = await getSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+  await ensureJobGroupColumns();
 
   try {
     const body = await req.json();
@@ -26,6 +29,7 @@ export async function POST(req: NextRequest) {
       scheduledDate,
       scheduledTime,
       scheduledEndTime,
+      partOfJobId,
     } = body;
 
     if (!customerId || !employeeName || totalHoursWorked === undefined || !workCompleted) {
@@ -47,24 +51,44 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    // "This job is part of another job": resolve (or create) the billing
+    // group it joins. Grouped jobs never carry their own billing flags —
+    // the group is counted once for the customer.
+    let groupId: number | null = null;
+    if (partOfJobId !== undefined && partOfJobId !== null && partOfJobId !== "") {
+      const result = await ensureGroupForTarget(db, Number(customerId), Number(partOfJobId));
+      if (!result.ok) {
+        return NextResponse.json({ error: result.error }, { status: 400 });
+      }
+      groupId = result.groupId;
+    }
+
     const [job] = await db
       .insert(jobs)
       .values({
         customerId,
+        groupId,
         employeeName,
         totalHoursWorked: parseFloat(totalHoursWorked),
         workCompleted,
         jobCompleted: !!jobCompleted,
         jobPartiallyCompleted: !!jobPartiallyCompleted && !jobCompleted,
         additionalWorkRecommended: !!additionalWorkRecommended,
-        billSent: !!billSent,
-        billPaid: !!billPaid,
+        billSent: groupId ? false : !!billSent,
+        billPaid: groupId ? false : !!billPaid,
         additionalDetails: additionalDetails || null,
         scheduledDate: scheduledDate || null,
         scheduledTime: scheduledTime || null,
         scheduledEndTime: scheduledEndTime || null,
       })
       .returning();
+
+    if (groupId !== null) {
+      await syncGroupCompletionStatus(db, groupId, {
+        jobCompleted: job.jobCompleted,
+        jobPartiallyCompleted: job.jobPartiallyCompleted,
+      });
+    }
 
     return NextResponse.json({ job });
   } catch (err) {
